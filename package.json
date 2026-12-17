@@ -1,0 +1,22 @@
+{
+  "name": "querynight",
+  "version": "1.0.0",
+  "description": "A tool that speeds up slow MySQL reports",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "queries:run": "node src/run-queries.js",
+    "db:seed": "node src/seed.js"
+  },
+  "keywords": [
+    "mysql",
+    "performance",
+    "queries"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mysql2": "^3.9.2"
+  }
+}

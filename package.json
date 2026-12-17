@@ -6,7 +6,8 @@
   "main": "src/index.js",
   "scripts": {
     "queries:run": "node src/run-queries.js",
-    "db:seed": "node src/seed.js"
+    "db:seed": "node src/seed.js",
+    "diagnose": "node src/diagnose.js"
   },
   "keywords": [
     "mysql",
@@ -16,6 +17,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@future-agi/omega-core": "^1.4.2",
     "dotenv": "^16.4.7",
     "mysql2": "^3.9.2"
   }

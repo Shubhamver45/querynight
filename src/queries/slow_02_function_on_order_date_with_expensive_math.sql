@@ -9,4 +9,4 @@ JOIN order_items oi ON oi.order_id = o.id
 JOIN products p ON p.id = oi.product_id
 WHERE YEAR(o.order_date) = YEAR(NOW())
 GROUP BY p.id, p.sku, p.name
-ORDER BY line_count DESC;
+ORDER BY line_count DESC, p.id;

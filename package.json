@@ -8,7 +8,8 @@
     "queries:run": "node src/run-queries.js",
     "db:seed": "node src/seed.js",
     "diagnose": "node src/diagnose.js",
-    "fix": "node src/fix.js"
+    "fix": "node src/fix.js",
+    "prove": "node src/prove.js"
   },
   "keywords": [
     "mysql",

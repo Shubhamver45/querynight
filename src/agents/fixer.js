@@ -6,13 +6,12 @@ import mysql from 'mysql2/promise';
 
 import { promises as childFs } from 'fs';
 
-const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
-function safeEnv(extraEnv = {}) {
-  return {
-    ...process.env,
-    PATH: SAFE_PATH,
-    ...extraEnv,
-  };
+import { GIT, TIRION } from '../bin-paths.js';
+
+function stripTrailingSlashes(s) {
+  let out = s;
+  while (out.endsWith('/')) out = out.slice(0, -1);
+  return out;
 }
 
 function nowIsoCompact() {
@@ -20,11 +19,11 @@ function nowIsoCompact() {
 }
 
 function sanitizeBranchName(s) {
-  return s
+  const normalized = s
     .toLowerCase()
     .replace(/[^a-z0-9._/-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/\/+$/, '');
+    .replace(/-+/g, '-');
+  return stripTrailingSlashes(normalized);
 }
 
 async function listArtifactsRuns() {
@@ -86,10 +85,10 @@ function stripSqlSemicolon(sql) {
 async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
   const allowedRel = new Set(allowedFilesAbs.map((p) => path.relative(worktreePath, p).replace(/\\/g, '/')));
 
-  const diffNameOut = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
+  const diffNameOut = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
-    env: safeEnv(),
+    
   });
 
   const changed = diffNameOut
@@ -102,18 +101,18 @@ async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
 
   // Revert disallowed files back to HEAD.
   for (const f of disallowed) {
-    execFileSync('git', ['-C', worktreePath, 'checkout', '--', f], {
+    execFileSync(GIT, ['-C', worktreePath, 'checkout', '--', f], {
       encoding: 'utf8',
       stdio: ['ignore', 'ignore', 'ignore'],
-      env: safeEnv(),
+      
     });
   }
 
   // Recompute after revert.
-  const diffNameOut2 = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
+  const diffNameOut2 = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
-    env: safeEnv(),
+    
   });
   const changed2 = diffNameOut2
     .split(/\r?\n/)
@@ -150,7 +149,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       execFileSync(
         'git',
         ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, 'HEAD'],
-        { stdio: ['ignore', 'ignore', 'ignore'], env: safeEnv() },
+        { stdio: ['ignore', 'ignore', 'ignore'],  },
       );
 
       const allowedFiles = [];
@@ -208,13 +207,13 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         cwd: worktreePath,
         stdio: ['ignore', 'pipe', 'pipe'],
         encoding: 'utf8',
-        env: safeEnv(),
+        
       };
 
       // Use execFileSync via Node so we don't rely on ctx.exec sandbox path semantics.
       // eslint-disable-next-line no-undef
       try {
-        execFileSync('tirion', tirionArgs, execOpts);
+        execFileSync(TIRION, tirionArgs, execOpts);
       } catch (e) {
         // If tirion fails, rethrow with captured stderr when available.
         const stderr = e?.stderr?.toString?.() ?? '';
@@ -222,10 +221,10 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       }
 
       // Enforce allowed changes: only src/queries file and at most one migrations file.
-      const changedRel = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
+      const changedRel = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: safeEnv(),
+        
       })
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -240,19 +239,19 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const allowedRelSet = new Set([allowedQueryRel, ...migrationFiles.slice(0, 1)]);
       for (const f of changedRel) {
         if (!allowedRelSet.has(f)) {
-          execFileSync('git', ['-C', worktreePath, 'checkout', '--', f], {
+          execFileSync(GIT, ['-C', worktreePath, 'checkout', '--', f], {
             encoding: 'utf8',
             stdio: ['ignore', 'ignore', 'ignore'],
-            env: safeEnv(),
+            
           });
         }
       }
 
       // After potential reverts, enforce again and locate the final migration (if any).
-      const finalChanged = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
+      const finalChanged = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: safeEnv(),
+        
       })
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -261,38 +260,38 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const finalMigrationFiles = finalChanged.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql'));
 
       // Stage and commit.
-      execFileSync('git', ['-C', worktreePath, 'add', 'src/queries/' + `${queryName}.sql`], {
+      execFileSync(GIT, ['-C', worktreePath, 'add', 'src/queries/' + `${queryName}.sql`], {
         stdio: ['ignore', 'ignore', 'ignore'],
-        env: safeEnv(),
+        
       });
       if (finalMigrationFiles.length > 0) {
-        execFileSync('git', ['-C', worktreePath, 'add', ...finalMigrationFiles], {
+        execFileSync(GIT, ['-C', worktreePath, 'add', ...finalMigrationFiles], {
           stdio: ['ignore', 'ignore', 'ignore'],
-          env: safeEnv(),
+          
         });
       }
 
       // Commit only if there are staged changes.
-      const statusPorcelain = execFileSync('git', ['-C', worktreePath, 'status', '--porcelain'], {
+      const statusPorcelain = execFileSync(GIT, ['-C', worktreePath, 'status', '--porcelain'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: safeEnv(),
+        
       }).trim();
 
       if (!statusPorcelain) {
         throw new Error('tirion produced no allowed changes; refusing to commit');
       }
 
-      execFileSync('git', ['-C', worktreePath, 'commit', '-m', `fix: optimize ${queryName}`], {
+      execFileSync(GIT, ['-C', worktreePath, 'commit', '-m', `fix: optimize ${queryName}`], {
         stdio: ['ignore', 'ignore', 'ignore'],
-        env: safeEnv(),
+        
       });
 
       // Produce diff (between parent and HEAD) for output.
-      const diff = execFileSync('git', ['-C', worktreePath, 'diff', 'HEAD~1', 'HEAD', '--'], {
+      const diff = execFileSync(GIT, ['-C', worktreePath, 'diff', 'HEAD~1', 'HEAD', '--'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: safeEnv(),
+        
       });
 
       return { branchName, queryName, diagnosisRunId, diff };

@@ -3,22 +3,21 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
-const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
-function safeEnv(extraEnv = {}) {
-  return {
-    ...process.env,
-    PATH: SAFE_PATH,
-    ...extraEnv,
-  };
+import { GH, GIT, NPM } from '../bin-paths.js';
+
+function stripTrailingSlashes(s) {
+  let out = s;
+  while (out.endsWith('/')) out = out.slice(0, -1);
+  return out;
 }
 
 
 function sanitizeBranchName(s) {
-  return s
+  const normalized = s
     .toLowerCase()
     .replace(/[^a-z0-9._/-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/\/+$/, '');
+    .replace(/-+/g, '-');
+  return stripTrailingSlashes(normalized);
 }
 
 function resolveQueryNamePrefix({ queryPrefix }) {
@@ -59,10 +58,10 @@ function normalizeMaybeString(x) {
 
 function ghJson(args, stepName) {
   try {
-    const out = execFileSync('gh', args, {
+    const out = execFileSync(GH, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: safeEnv(),
+      
     });
     if (!out || !out.trim()) return null;
     return JSON.parse(out);
@@ -74,10 +73,10 @@ function ghJson(args, stepName) {
 
 function gh(args, stepName) {
   try {
-    return execFileSync('gh', args, {
+    return execFileSync(GH, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: safeEnv(),
+      
     });
   } catch (e) {
     const stderr = e?.stderr ? String(e.stderr) : undefined;
@@ -87,11 +86,11 @@ function gh(args, stepName) {
 
 function git(args, stepName, cwd) {
   try {
-    const out = execFileSync('git', args, {
+    const out = execFileSync(GIT, args, {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: safeEnv(),
+      
     });
     return out;
   } catch (e) {
@@ -320,7 +319,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
           cwd: repoRootAbs,
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: safeEnv({ FIXER_EXTRA_PROMPT: extraPrompt }),
+          env: { ...process.env, FIXER_EXTRA_PROMPT: extraPrompt },
         },
       );
 
@@ -331,11 +330,11 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       }
 
       // Run prover on new branch.
-      const proofOut = execFileSync('npm', ['run', 'prove', '--', newBranch], {
+      const proofOut = execFileSync(NPM, ['run', 'prove', '--', newBranch], {
         cwd: repoRootAbs,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: safeEnv(),
+        
       });
 
       const proofValue = JSON.parse(proofOut.trim().split(/\r?\n/).pop());
@@ -356,10 +355,10 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       // Passed after retry: close the old PR and create a new draft PR.
       gh(['pr', 'close', String(prNumber), '--comment', 'SonarQube failed initially; retry produced a new passing fix. See the new PR.']);
 
-      execFileSync('git', ['-C', repoRootAbs, 'push', '--set-upstream', 'origin', newBranch], {
+      execFileSync(GIT, ['-C', repoRootAbs, 'push', '--set-upstream', 'origin', newBranch], {
         stdio: ['ignore', 'pipe', 'pipe'],
         encoding: 'utf8',
-        env: safeEnv(),
+        
       });
 
       const retryProofPath = path.resolve('artifacts', `proof-${safeFileName(queryName)}.json`);

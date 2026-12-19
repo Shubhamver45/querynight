@@ -20,7 +20,29 @@ async function main() {
   try {
     const pr = harness.defineAgentProcess(createPrAgent({ repoRoot, queryPrefix }));
     const result = await pr.start();
-    process.stdout.write(JSON.stringify(result.value, null, 2));
+
+    const v = result?.value;
+    const out =
+      v && typeof v === 'object'
+        ? v
+        : {
+            status: 'failed',
+            step: 'runner',
+            error: result?.error ? String(result.error) : 'no_value',
+            recordStatus: result?.record?.status,
+            queryPrefix,
+          };
+
+    process.stdout.write(JSON.stringify(out, null, 2));
+  } catch (e) {
+    // Fail-closed: always emit valid JSON.
+    process.stdout.write(
+      JSON.stringify(
+        { status: 'failed', step: 'runner', error: String(e), queryPrefix },
+        null,
+        2,
+      ),
+    );
   } finally {
     await harness.stop();
   }

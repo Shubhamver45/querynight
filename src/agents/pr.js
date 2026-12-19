@@ -47,19 +47,44 @@ function normalizeMaybeString(x) {
   return String(x);
 }
 
-function ghJson(args) {
-  const out = execFileSync('gh', args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  return JSON.parse(out);
+function ghJson(args, stepName) {
+  try {
+    const out = execFileSync('gh', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (!out || !out.trim()) return null;
+    return JSON.parse(out);
+  } catch (e) {
+    const stderr = e?.stderr ? String(e.stderr) : undefined;
+    throw new Error(`${stepName || 'gh'} failed${stderr ? `: ${stderr}` : ''}`);
+  }
 }
 
-function gh(args) {
-  return execFileSync('gh', args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+function gh(args, stepName) {
+  try {
+    return execFileSync('gh', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (e) {
+    const stderr = e?.stderr ? String(e.stderr) : undefined;
+    throw new Error(`${stepName || 'gh'} failed${stderr ? `: ${stderr}` : ''}`);
+  }
+}
+
+function git(args, stepName, cwd) {
+  try {
+    const out = execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return out;
+  } catch (e) {
+    const stderr = e?.stderr ? String(e.stderr) : undefined;
+    throw new Error(`${stepName || 'git'} failed${stderr ? `: ${stderr}` : ''}`);
+  }
 }
 
 async function wait(ms) {
@@ -127,55 +152,106 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
   return {
     name: 'pr',
     duty: 'Create a draft PR for a passing proof, poll SonarQube check, retry once on failure, and close if still failing.',
-    main: async (ctx) => {
+    main: async (_ctx) => {
       const repoRootAbs = path.resolve(repoRoot);
 
-      const queryName = resolveQueryNamePrefix({ queryPrefix });
-      const proofPath = path.resolve('artifacts', `proof-${safeFileName(queryName)}.json`);
-      if (!fs.existsSync(proofPath)) {
-        throw new Error(`missing proof file: ${proofPath}`);
-      }
+      try {
+        const queryName = resolveQueryNamePrefix({ queryPrefix });
+        const proofPath = path.resolve('artifacts', `proof-${safeFileName(queryName)}.json`);
+        if (!fs.existsSync(proofPath)) {
+          return { status: 'failed', step: 'load_proof', error: `missing proof file: ${proofPath}` };
+        }
 
-      const proof = JSON.parse(fs.readFileSync(proofPath, 'utf8'));
-      if (!proof.pass) {
-        throw new Error(`proof did not pass for ${queryName}; refusing to open PR`);
-      }
+        const proof = JSON.parse(fs.readFileSync(proofPath, 'utf8'));
+        if (!proof.pass) {
+          return {
+            status: 'rejected',
+            step: 'proof_gate',
+            error: `proof did not pass for ${queryName}; refusing to open PR`,
+          };
+        }
 
-      const fixerBranch = sanitizeBranchName(proof.fixerBranch);
+        const fixerBranch = sanitizeBranchName(proof.fixerBranch);
 
-      // Push the branch.
-      execFileSync('git', ['-C', repoRootAbs, 'push', '--set-upstream', 'origin', fixerBranch], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-        encoding: 'utf8',
-      });
+        // 1) Ensure branch exists on origin (push only if missing).
+        let branchExistsOnOrigin = false;
+        try {
+          const ls = git(['-C', repoRootAbs, 'ls-remote', '--heads', 'origin', fixerBranch], 'git ls-remote');
+          branchExistsOnOrigin = !!(ls && ls.trim());
+        } catch {
+          branchExistsOnOrigin = false;
+        }
 
-      // Create draft PR.
-      const prCreateBody = formatPrBodyFromProof({ ...proof, query: queryName });
-      const out = gh([
-        'pr',
-        'create',
-        '--draft',
-        '--base',
-        'main',
-        '--head',
-        fixerBranch,
-        '--body',
-        prCreateBody,
-      ]);
+        if (!branchExistsOnOrigin) {
+          try {
+            git(
+              ['-C', repoRootAbs, 'push', '--set-upstream', 'origin', fixerBranch],
+              'git push',
+            );
+          } catch (e) {
+            return { status: 'failed', step: 'push_branch', error: String(e) };
+          }
+        }
 
-      const prUrl = out.trim().split(/\r?\n/).pop();
-      const prNumber = parsePrNumberFromUrl(prUrl);
+        // 2) If PR already exists for this head branch, reuse it.
+        let existingPr = null;
+        try {
+          const prs = ghJson(
+            ['pr', 'list', '--head', fixerBranch, '--state', 'all', '--json', 'number,url'],
+            'gh pr list',
+          );
+          if (Array.isArray(prs) && prs.length > 0) {
+            existingPr = prs[0];
+          }
+        } catch (e) {
+          // If list fails, fall back to create.
+          existingPr = null;
+        }
 
-      // Poll SonarQube Cloud check.
-      const sonarResult = await waitForSonarCheck({ prNumber });
+        let prUrl = existingPr?.url;
+        let prNumber = existingPr?.number;
+
+        if (!prNumber) {
+          const prCreateBody = formatPrBodyFromProof({ ...proof, query: queryName });
+          try {
+            const out = gh(
+              [
+                'pr',
+                'create',
+                '--draft',
+                '--base',
+                'main',
+                '--head',
+                fixerBranch,
+                '--body',
+                prCreateBody,
+              ],
+              'gh pr create',
+            );
+            prUrl = out.trim().split(/\r?\n/).pop();
+            prNumber = parsePrNumberFromUrl(prUrl);
+          } catch (e) {
+            return { status: 'failed', step: 'pr_create', error: String(e) };
+          }
+        }
+
+        // Poll SonarQube Cloud check.
+        const sonarResult = await waitForSonarCheck({ prNumber });
 
       const sonarPassed = (sonarResult.bucket === 'pass') || /pass/i.test(sonarResult.state || '');
 
       if (sonarPassed) {
-        gh(['pr', 'ready', String(prNumber)]);
+        try {
+          gh(['pr', 'ready', String(prNumber)], 'gh pr ready');
+        } catch (e) {
+          return { status: 'failed', step: 'pr_ready', prUrl, error: String(e), prNumber };
+        }
         return {
+          status: 'success',
+          step: 'sonar_ready',
           query: queryName,
           prNumber,
+          prUrl,
           fixerBranch,
           sonar: sonarResult,
           action: 'marked_ready',
@@ -183,9 +259,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       }
 
       // Failure path: retry once.
-      const sonarIssues = normalizeMaybeString(sonarResult.description);
-
-      // Retry: create a new fixer branch and re-run prover.
+      // Note: provide Sonar's issues back to Fixer.
       // We do NOT modify existing proof file; this agent just performs the workflow.
       const extraPrompt = `SonarQube Cloud Quality Gate failed for this PR. Issues summary (from gh pr checks):\n${sonarIssues}\n\nPlease revise the SQL to address the Sonar findings. Preserve identical rows and deterministic ORDER BY.`;
 
@@ -288,6 +362,9 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
         action: 'closed_after_retry_sonar_failure',
         sonar: sonar2,
       };
+      } catch (e) {
+        return { status: 'failed', step: 'main', prUrl: undefined, error: String(e), queryPrefix };
+      }
     },
   };
 }

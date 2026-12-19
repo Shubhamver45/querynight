@@ -1,6 +1,7 @@
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 
 
 function sanitizeBranchName(s) {
@@ -124,28 +125,53 @@ async function waitForSonarCheck({ prNumber, pollIntervalMs = 10_000, maxWaitMs 
   throw new Error(`timed out waiting for SonarQube check to complete on PR #${prNumber}`);
 }
 
-function formatPrBodyFromProof(proof) {
-  const orig = proof.original || {};
-  const fixed = proof.fixed || {};
+function safeNum(x) {
+  return typeof x === 'number' && Number.isFinite(x) ? x : undefined;
+}
 
-  const body = [
-    `Automated performance proof for ${proof.query}`,
+function speedupFromProof(proof) {
+  const o = safeNum(proof?.original?.median_ms);
+  const f = safeNum(proof?.fixed?.median_ms);
+  if (o === undefined || f === undefined || f === 0) return undefined;
+  return o / f;
+}
+
+function buildPrTitleFromProof(proof, queryName) {
+  const speedup = speedupFromProof(proof);
+  const speedupTxt = speedup === undefined ? 'unknown' : `${speedup.toFixed(2)}x`;
+  return `Speed up ${queryName}: ${speedupTxt} faster`;
+}
+
+function formatPrBodyFromProof(proof, queryName) {
+  const origMedian = safeNum(proof?.original?.median_ms);
+  const fixedMedian = safeNum(proof?.fixed?.median_ms);
+  const speedup = speedupFromProof(proof);
+  const rowsMatch = proof?.rowsMatch === true;
+
+  const speedupTxt = speedup === undefined ? 'n/a' : `${speedup.toFixed(2)}x`;
+
+  return [
+    `## Performance proof for \`${queryName}\``,
     '',
-    `Fixer branch: ${proof.fixerBranch}`,
+    `Fixer branch: ${proof?.fixerBranch ?? 'n/a'}`,
     '',
-    'Timing (median over 3 runs, ms):',
-    `- Original median_ms: ${orig.median_ms ?? 'n/a'}`,
-    `- Fixed median_ms: ${fixed.median_ms ?? 'n/a'}`,
+    '### Median timings (ms; 3 runs)',
+    `- Original median_ms: ${origMedian === undefined ? 'n/a' : origMedian}`,
+    `- Fixed median_ms: ${fixedMedian === undefined ? 'n/a' : fixedMedian}`,
+    `- Speedup: ${speedupTxt}`,
     '',
-    'Timing (all runs, ms):',
-    `- Original times_ms: ${JSON.stringify(orig.times_ms ?? [])}`,
-    `- Fixed times_ms: ${JSON.stringify(fixed.times_ms ?? [])}`,
-    '',
-    `Rows match: ${proof.rowsMatch ? 'yes' : 'no'}`,
-    `Passed 2x gate: ${proof.pass ? 'yes' : 'no'}`,
+    '### Row correctness',
+    `- Rows match (sorted by first column + stringified): ${rowsMatch ? 'yes' : 'no'}`,
   ].join('\n');
+}
 
-  return body;
+function writeBodyToTempFile(body) {
+  const file = path.join(
+    os.tmpdir(),
+    `querynight-pr-body-${Date.now()}-${Math.random().toString(16).slice(2)}.md`,
+  );
+  fs.writeFileSync(file, body ?? 'n/a', 'utf8');
+  return file;
 }
 
 export function createPrAgent({ repoRoot, queryPrefix }) {
@@ -212,7 +238,10 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
         let prNumber = existingPr?.number;
 
         if (!prNumber) {
-          const prCreateBody = formatPrBodyFromProof({ ...proof, query: queryName });
+          const prCreateBody = formatPrBodyFromProof({ ...proof, query: queryName }, queryName);
+          const prTitle = buildPrTitleFromProof(proof, queryName);
+          const prBodyFile = writeBodyToTempFile(prCreateBody);
+
           try {
             const out = gh(
               [
@@ -223,8 +252,10 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
                 'main',
                 '--head',
                 fixerBranch,
-                '--body',
-                prCreateBody,
+                '--title',
+                prTitle,
+                '--body-file',
+                prBodyFile,
               ],
               'gh pr create',
             );
@@ -324,19 +355,26 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       const retryProof = fs.existsSync(retryProofPath)
         ? JSON.parse(fs.readFileSync(retryProofPath, 'utf8'))
         : proofValue;
-      const retryBody = formatPrBodyFromProof({ ...retryProof, query: queryName });
+      const retryBody = formatPrBodyFromProof({ ...retryProof, query: queryName }, queryName);
+      const retryTitle = buildPrTitleFromProof(retryProof, queryName);
+      const retryBodyFile = writeBodyToTempFile(retryBody);
 
-      const out2 = gh([
-        'pr',
-        'create',
-        '--draft',
-        '--base',
-        'main',
-        '--head',
-        newBranch,
-        '--body',
-        retryBody,
-      ]);
+      const out2 = gh(
+        [
+          'pr',
+          'create',
+          '--draft',
+          '--base',
+          'main',
+          '--head',
+          newBranch,
+          '--title',
+          retryTitle,
+          '--body-file',
+          retryBodyFile,
+        ],
+        'gh pr create retry',
+      );
 
       const prUrl2 = out2.trim().split(/\r?\n/).pop();
       const prNumber2 = parsePrNumberFromUrl(prUrl2);

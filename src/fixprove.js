@@ -4,6 +4,15 @@ import { createProverAgent } from './agents/prover.js';
 
 import { execFileSync } from 'child_process';
 
+const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+function safeEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    PATH: SAFE_PATH,
+    ...extraEnv,
+  };
+}
+
 import { promises as fs } from 'fs';
 import path from 'path';
 
@@ -20,6 +29,7 @@ function gitShow(repoRootAbs, rev, filePathRel) {
   return execFileSync('git', ['-C', repoRootAbs, 'show', `${rev}:${filePathRel}`], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    env: safeEnv(),
   });
 }
 

@@ -3,6 +3,15 @@ import path from 'path';
 import fs from 'fs';
 import mysql from 'mysql2/promise';
 
+const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+function safeEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    PATH: SAFE_PATH,
+    ...extraEnv,
+  };
+}
+
 function median(nums) {
   const arr = [...nums].sort((a, b) => a - b);
   return arr[Math.floor(arr.length / 2)];
@@ -46,6 +55,7 @@ function gitShow(repoRootAbs, rev, filePathRel) {
   return execFileSync('git', ['-C', repoRootAbs, 'show', `${rev}:${filePathRel}`], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    env: safeEnv(),
   });
 }
 
@@ -60,7 +70,7 @@ export function createProverAgent({ repoRoot, fixerBranch }) {
       const diffNames = execFileSync(
         'git',
         ['-C', repoRootAbs, 'diff', '--name-only', 'main...' + fixerBranch, '--', 'src/queries/*.sql'],
-        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv() },
       )
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -158,7 +168,7 @@ export function createProverAgent({ repoRoot, fixerBranch }) {
             const changedMigrations = execFileSync(
               'git',
               ['-C', repoRootAbs, 'diff', '--name-only', `main...${fixerBranch}`, '--', 'migrations/*.sql'],
-              { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+              { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv() },
             )
               .split(/\r?\n/)
               .map((s) => s.trim())

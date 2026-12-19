@@ -3,13 +3,22 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
+const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+function safeEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    PATH: SAFE_PATH,
+    ...extraEnv,
+  };
+}
+
 
 function sanitizeBranchName(s) {
   return s
     .toLowerCase()
     .replace(/[^a-z0-9._/-]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/\/+$/g, '');
+    .replace(/\/+$/, '');
 }
 
 function resolveQueryNamePrefix({ queryPrefix }) {
@@ -53,6 +62,7 @@ function ghJson(args, stepName) {
     const out = execFileSync('gh', args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: safeEnv(),
     });
     if (!out || !out.trim()) return null;
     return JSON.parse(out);
@@ -67,6 +77,7 @@ function gh(args, stepName) {
     return execFileSync('gh', args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: safeEnv(),
     });
   } catch (e) {
     const stderr = e?.stderr ? String(e.stderr) : undefined;
@@ -80,6 +91,7 @@ function git(args, stepName, cwd) {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: safeEnv(),
     });
     return out;
   } catch (e) {
@@ -308,10 +320,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
           cwd: repoRootAbs,
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: {
-            ...process.env,
-            FIXER_EXTRA_PROMPT: extraPrompt,
-          },
+          env: safeEnv({ FIXER_EXTRA_PROMPT: extraPrompt }),
         },
       );
 
@@ -326,6 +335,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
         cwd: repoRootAbs,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
+        env: safeEnv(),
       });
 
       const proofValue = JSON.parse(proofOut.trim().split(/\r?\n/).pop());
@@ -349,6 +359,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       execFileSync('git', ['-C', repoRootAbs, 'push', '--set-upstream', 'origin', newBranch], {
         stdio: ['ignore', 'pipe', 'pipe'],
         encoding: 'utf8',
+        env: safeEnv(),
       });
 
       const retryProofPath = path.resolve('artifacts', `proof-${safeFileName(queryName)}.json`);

@@ -6,6 +6,15 @@ import mysql from 'mysql2/promise';
 
 import { promises as childFs } from 'fs';
 
+const SAFE_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+function safeEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    PATH: SAFE_PATH,
+    ...extraEnv,
+  };
+}
+
 function nowIsoCompact() {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
@@ -15,7 +24,7 @@ function sanitizeBranchName(s) {
     .toLowerCase()
     .replace(/[^a-z0-9._/-]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/\/+$/g, '');
+    .replace(/\/+$/, '');
 }
 
 async function listArtifactsRuns() {
@@ -80,6 +89,7 @@ async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
   const diffNameOut = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    env: safeEnv(),
   });
 
   const changed = diffNameOut
@@ -95,6 +105,7 @@ async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
     execFileSync('git', ['-C', worktreePath, 'checkout', '--', f], {
       encoding: 'utf8',
       stdio: ['ignore', 'ignore', 'ignore'],
+      env: safeEnv(),
     });
   }
 
@@ -102,6 +113,7 @@ async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
   const diffNameOut2 = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    env: safeEnv(),
   });
   const changed2 = diffNameOut2
     .split(/\r?\n/)
@@ -138,7 +150,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       execFileSync(
         'git',
         ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, 'HEAD'],
-        { stdio: ['ignore', 'ignore', 'ignore'] },
+        { stdio: ['ignore', 'ignore', 'ignore'], env: safeEnv() },
       );
 
       const allowedFiles = [];
@@ -196,7 +208,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         cwd: worktreePath,
         stdio: ['ignore', 'pipe', 'pipe'],
         encoding: 'utf8',
-        env: process.env,
+        env: safeEnv(),
       };
 
       // Use execFileSync via Node so we don't rely on ctx.exec sandbox path semantics.
@@ -213,6 +225,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const changedRel = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: safeEnv(),
       })
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -230,6 +243,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
           execFileSync('git', ['-C', worktreePath, 'checkout', '--', f], {
             encoding: 'utf8',
             stdio: ['ignore', 'ignore', 'ignore'],
+            env: safeEnv(),
           });
         }
       }
@@ -238,6 +252,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const finalChanged = execFileSync('git', ['-C', worktreePath, 'diff', '--name-only'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: safeEnv(),
       })
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -248,10 +263,12 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       // Stage and commit.
       execFileSync('git', ['-C', worktreePath, 'add', 'src/queries/' + `${queryName}.sql`], {
         stdio: ['ignore', 'ignore', 'ignore'],
+        env: safeEnv(),
       });
       if (finalMigrationFiles.length > 0) {
         execFileSync('git', ['-C', worktreePath, 'add', ...finalMigrationFiles], {
           stdio: ['ignore', 'ignore', 'ignore'],
+          env: safeEnv(),
         });
       }
 
@@ -259,6 +276,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const statusPorcelain = execFileSync('git', ['-C', worktreePath, 'status', '--porcelain'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: safeEnv(),
       }).trim();
 
       if (!statusPorcelain) {
@@ -267,12 +285,14 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
 
       execFileSync('git', ['-C', worktreePath, 'commit', '-m', `fix: optimize ${queryName}`], {
         stdio: ['ignore', 'ignore', 'ignore'],
+        env: safeEnv(),
       });
 
       // Produce diff (between parent and HEAD) for output.
       const diff = execFileSync('git', ['-C', worktreePath, 'diff', 'HEAD~1', 'HEAD', '--'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: safeEnv(),
       });
 
       return { branchName, queryName, diagnosisRunId, diff };

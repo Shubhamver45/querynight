@@ -2,6 +2,8 @@ import { defineHarness } from '@future-agi/omega-core/harness-os-sdk';
 import { createFixerAgent } from './agents/fixer.js';
 import { createProverAgent } from './agents/prover.js';
 
+import { execFileSync } from 'child_process';
+
 import { promises as fs } from 'fs';
 import path from 'path';
 
@@ -14,23 +16,61 @@ function medianStr(x) {
   return Math.round(x);
 }
 
-function buildExtraPromptFromProverFailure(proverValue) {
+function gitShow(repoRootAbs, rev, filePathRel) {
+  return execFileSync('git', ['-C', repoRootAbs, 'show', `${rev}:${filePathRel}`], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+}
+
+function buildExtraPromptFromProverFailure({ repoRootAbs, queryName, proverValue }) {
   if (!proverValue) return '';
 
   const err = proverValue.error ? String(proverValue.error) : undefined;
-  const orig = proverValue.original?.median_ms;
-  const fixed = proverValue.fixed?.median_ms;
+  const origTimes = proverValue.original?.times_ms;
+  const fixedTimes = proverValue.fixed?.times_ms;
+  const originalMedian = medianStr(proverValue.original?.median_ms);
+  const fixedMedian = medianStr(proverValue.fixed?.median_ms);
 
-  const originalMedian = medianStr(orig);
-  const fixedMedian = medianStr(fixed);
+  const speedup =
+    typeof proverValue.original?.median_ms === 'number' &&
+    typeof proverValue.fixed?.median_ms === 'number' &&
+    proverValue.fixed?.median_ms > 0
+      ? proverValue.original.median_ms / proverValue.fixed.median_ms
+      : undefined;
+
+  let previousSql = undefined;
+  try {
+    const lastFixerBranch = proverValue.fixerBranch;
+    if (typeof lastFixerBranch === 'string') {
+      previousSql = gitShow(
+        repoRootAbs,
+        lastFixerBranch,
+        `src/queries/${queryName}.sql`,
+      );
+    }
+  } catch {
+    // Best-effort only.
+  }
 
   const parts = [];
   if (err) parts.push(`Prover error: ${err}`);
-  if (originalMedian !== undefined)
-    parts.push(`Original median_ms: ${originalMedian}`);
-  if (fixedMedian !== undefined) parts.push(`Fixed median_ms: ${fixedMedian}`);
+  if (previousSql) {
+    parts.push('Previous attempt SQL (for reference; keep rows and ORDER identical):');
+    parts.push(previousSql.trim() + '\n');
+  }
+  if (origTimes) parts.push(`Previous attempt original times_ms: ${JSON.stringify(origTimes)}`);
+  if (fixedTimes) parts.push(`Previous attempt fixed times_ms: ${JSON.stringify(fixedTimes)}`);
 
-  return parts.length ? parts.join('\n') : '';
+  if (originalMedian !== undefined) parts.push(`Original median_ms: ${originalMedian}`);
+  if (fixedMedian !== undefined) parts.push(`Fixed median_ms: ${fixedMedian}`);
+  if (speedup !== undefined) {
+    parts.push(`Last attempt was only ${speedup.toFixed(2)}x faster. Add indexes or restructure further (without lowering the 2x gate).`);
+  } else {
+    parts.push('Last attempt did not meet the 2x speedup gate. Add indexes or restructure further (without lowering the 2x gate).');
+  }
+
+  return parts.join('\n');
 }
 
 function runIdFromNow() {
@@ -57,6 +97,7 @@ async function main() {
 
   try {
     let lastProverValue = null;
+    const queryName = queryPrefix; // will resolve inside fixer/prover by exact file name
 
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       const attemptDir = path.join(runsDir, `attempt-${attempt}`);
@@ -65,7 +106,11 @@ async function main() {
       const extraPrompt =
         attempt === 1
           ? ''
-          : buildExtraPromptFromProverFailure(lastProverValue);
+          : buildExtraPromptFromProverFailure({
+              repoRootAbs: repoRoot,
+              queryName: lastProverValue?.query || queryPrefix,
+              proverValue: lastProverValue,
+            });
 
       const fixerProc = harness.defineAgentProcess(
         createFixerAgent({ repoRoot, queryPrefix, extraPrompt }),

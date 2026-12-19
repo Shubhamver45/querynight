@@ -147,7 +147,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       // Create worktree with a new branch.
       // Use the repo root, but write worktree under ctx.workspace.rootDir (outside repo folder).
       execFileSync(
-        'git',
+        GIT,
         ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, 'HEAD'],
         { stdio: ['ignore', 'ignore', 'ignore'],  },
       );

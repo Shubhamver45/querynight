@@ -313,7 +313,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
 
       // Run fixer again: capture its printed output (branch name + diff). We'll parse the first line as branch.
       const fixerOut = execFileSync(
-        'npm',
+        NPM,
         ['run', 'fix', '--', queryPrefix],
         {
           cwd: repoRootAbs,

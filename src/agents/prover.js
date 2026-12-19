@@ -60,7 +60,7 @@ export function createProverAgent({ repoRoot, fixerBranch }) {
 
       // Identify the query file changed by the fixer branch.
       const diffNames = execFileSync(
-        'git',
+        GIT,
         ['-C', repoRootAbs, 'diff', '--name-only', 'main...' + fixerBranch, '--', 'src/queries/*.sql'],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
       )
@@ -158,7 +158,7 @@ export function createProverAgent({ repoRoot, fixerBranch }) {
 
             // Apply migrations from the fixer branch to the test DB only.
             const changedMigrations = execFileSync(
-              'git',
+              GIT,
               ['-C', repoRootAbs, 'diff', '--name-only', `main...${fixerBranch}`, '--', 'migrations/*.sql'],
               { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
             )

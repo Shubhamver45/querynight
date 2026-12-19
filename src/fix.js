@@ -18,7 +18,10 @@ async function main() {
   const harnessDef = defineHarness({ name: 'querynight-fix' });
   const harness = await harnessDef.start();
   try {
-    const fixer = harness.defineAgentProcess(createFixerAgent({ repoRoot, queryPrefix }));
+    const extraPrompt = process.env.FIXER_EXTRA_PROMPT || '';
+    const fixer = harness.defineAgentProcess(
+      createFixerAgent({ repoRoot, queryPrefix, extraPrompt }),
+    );
     const result = await fixer.start();
     const v = result.value;
     if (!v || typeof v.branchName !== 'string' || typeof v.diff !== 'string') {

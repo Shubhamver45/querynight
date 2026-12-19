@@ -110,7 +110,7 @@ async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
   return { changed: changed2, disallowed };
 }
 
-export function createFixerAgent({ repoRoot, queryPrefix }) {
+export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
   return {
     name: 'fixer',
     duty: 'Create a branch in a separate worktree and use tirion --prompt to optimize one slow query.',
@@ -154,10 +154,11 @@ export function createFixerAgent({ repoRoot, queryPrefix }) {
         `Task: produce a faster SQL query that returns IDENTICAL rows and identical ORDER (same ordering) as the current query.`,
         `Constraints:`,
         `- Edit ONLY: "src/queries/${queryName}.sql" and, if strictly needed, add EXACTLY ONE migration file under "migrations/" that creates indexes.`,
-        `- Do NOT apply/run migrations against the database. Do NOT change data. Do NOT change qn_sales beyond reading EXPLAIN/SELECT as needed.`,
+        `- Do NOT apply/run migrations against the database. Do NOT change data; only read EXPLAIN/SELECT as needed.`,
+        `- Never prefix table names with a database name (no qn_sales.). Use unqualified table names only, e.g. orders / order_items (never qn_sales.orders or qn_sales.order_items).`,
+        `- ORDER BY must be deterministic: do not use RAND(); if you change ORDER BY, always end it with a unique tie-breaker column (e.g. id or primary key).`,
         `- MySQL does NOT support "CREATE INDEX IF NOT EXISTS", so the migration must be written without it.`,
         `- Keep the result column set and column order identical to the current query.`,
-        `- If you add or change ORDER BY, end it with a unique tie-breaker column (e.g. primary key).`,
         ``,
         `Doctor diagnosis (latest): runId=${diagnosisRunId}`,
         JSON.stringify(diagnosis, null, 2),
@@ -168,6 +169,7 @@ export function createFixerAgent({ repoRoot, queryPrefix }) {
         `Output requirements:`,
         `1) Modify only the allowed files.`,
         `2) Ensure the rewritten query is deterministic and should keep identical ordering.`,
+        ...(extraPrompt ? [``, `Retry context from Prover (must address):`, extraPrompt] : []),
       ].join('\n');
 
       // Run tirion headlessly inside the new worktree.
@@ -181,6 +183,8 @@ export function createFixerAgent({ repoRoot, queryPrefix }) {
         '--prompt',
         prompt,
         '--no-subagents',
+        '--shell-sandbox',
+        'off',
         '--session-storage-dir',
         sessionDir,
         '--no-memory-auto-save',

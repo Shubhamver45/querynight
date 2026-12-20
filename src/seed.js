@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import mysql from 'mysql2/promise';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const {
   DB_HOST = 'localhost',
@@ -30,6 +32,85 @@ function pad2(n) {
 function toMySQLDateTime(d) {
   // YYYY-MM-DD HH:MM:SS
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+// Generate an order batch WITHOUT touching schema.
+// This is used by `src/night.js` to append fake orders between cycles.
+//
+// Returns rows suitable for bulk inserts:
+// - orders: [id, customer_id, order_date, status, total_amount, created_at]
+// - order_items: [order_id, product_id, quantity, unit_price, line_total]
+// - payments: [order_id, amount, payment_method, paid_at, status]
+export function generateOrderBatch({
+  orderStartId,
+  orderCount,
+  customerMaxId,
+  productMaxId,
+  productPriceById,
+  nowMs = Date.now(),
+}) {
+  const statuses = ['processing', 'completed', 'completed', 'completed', 'cancelled'];
+  const paymentMethods = ['card', 'paypal', 'bank_transfer'];
+
+  function getPrice(productId) {
+    if (!productPriceById) return undefined;
+    if (productPriceById instanceof Map) return productPriceById.get(productId);
+    return productPriceById[productId];
+  }
+
+  const orders = [];
+  const orderItems = [];
+  const payments = [];
+
+  for (let i = 0; i < orderCount; i++) {
+    const orderId = orderStartId + i;
+    const customerId = randInt(1, customerMaxId);
+    const orderDate = new Date(nowMs - randInt(0, 180) * 86400 * 1000);
+    const status = pick(statuses);
+
+    const itemCount = randInt(1, 5);
+    let total = 0;
+
+    for (let j = 0; j < itemCount; j++) {
+      const productId = randInt(1, productMaxId);
+      const quantity = randInt(1, 4);
+      const unitPrice = Number(getPrice(productId));
+      if (!Number.isFinite(unitPrice)) {
+        throw new Error(`generateOrderBatch: missing product price for productId=${productId}`);
+      }
+      const lineTotal = two(quantity * unitPrice);
+      total = Number(two(total + Number(lineTotal)));
+
+      orderItems.push([
+        orderId,
+        productId,
+        quantity,
+        two(unitPrice),
+        lineTotal,
+      ]);
+    }
+
+    const totalAmount = two(total);
+    const orderDateStr = toMySQLDateTime(orderDate);
+    orders.push([
+      orderId,
+      customerId,
+      orderDateStr,
+      status,
+      totalAmount,
+      orderDateStr,
+    ]);
+
+    payments.push([
+      orderId,
+      totalAmount,
+      pick(paymentMethods),
+      toMySQLDateTime(new Date(orderDate.getTime() + randInt(0, 72) * 3600 * 1000)),
+      'paid',
+    ]);
+  }
+
+  return { orders, orderItems, payments };
 }
 
 function two(n) {
@@ -288,4 +369,8 @@ async function main() {
   }
 }
 
-await main();
+const __filename = fileURLToPath(import.meta.url);
+const __mainPath = process.argv[1] ? path.resolve(process.argv[1]) : undefined;
+if (__mainPath && __filename === __mainPath) {
+  await main();
+}

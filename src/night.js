@@ -2,10 +2,12 @@ import path from 'path';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
 import { setTimeout as sleep } from 'timers/promises';
+import mysql from 'mysql2/promise';
 
 import { defineHarness, writeFileAtomicSync } from '@future-agi/omega-core';
 
 import { GIT, GH } from './bin-paths.js';
+import { generateOrderBatch } from './seed.js';
 
 import { createWatcherAgent } from './agents/watcher.js';
 import { createDoctorAgent } from './agents/doctor.js';
@@ -252,6 +254,134 @@ async function main() {
   const argv = process.argv.slice(2);
   const once = argv.includes('--once');
 
+  const waitMinutesEnv = Number(process.env.QN_WAIT_MINUTES ?? '20');
+  const waitMinutes = Number.isFinite(waitMinutesEnv) && waitMinutesEnv > 0 ? waitMinutesEnv : 20;
+  const waitMs = waitMinutes * 60 * 1000;
+
+  const maxCyclesRaw = process.env.QN_MAX_CYCLES;
+  const maxCycles =
+    maxCyclesRaw === undefined || maxCyclesRaw === ''
+      ? Infinity
+      : (() => {
+          const n = Number.parseInt(maxCyclesRaw, 10);
+          return Number.isFinite(n) && n > 0 ? n : Infinity;
+        })();
+
+  const SEED_ORDERS_PER_CYCLE = 500;
+
+  async function seedFakeOrdersForCycle({ logPath, cycleId }) {
+    // Step 'seeder' is used as an idempotency marker per-cycle.
+    if (stepDone({ state, runId, cycleId, step: 'seeder' })) return;
+
+    const {
+      DB_HOST = 'localhost',
+      DB_PORT = '3306',
+      DB_USER = 'root',
+      DB_PASSWORD = '',
+      DB_NAME = 'qn_sales',
+    } = process.env;
+
+    const bulkInsert = async (conn, sql, rows, batchSize) => {
+      for (let i = 0; i < rows.length; i += batchSize) {
+        const chunk = rows.slice(i, i + batchSize);
+        await conn.query(sql, [chunk]);
+      }
+    };
+
+    const conn = await mysql.createConnection({
+      host: DB_HOST,
+      port: Number(DB_PORT),
+      user: DB_USER,
+      password: DB_PASSWORD,
+      database: DB_NAME,
+    });
+
+    try {
+      await conn.beginTransaction();
+
+      const [maxOrdersRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM orders');
+      const [maxCustomersRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM customers');
+      const [maxProductsRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM products');
+
+      const orderStartId = Number(maxOrdersRows[0].max_id) + 1;
+      const customerMaxId = Number(maxCustomersRows[0].max_id);
+      const productMaxId = Number(maxProductsRows[0].max_id);
+
+      if (!Number.isFinite(customerMaxId) || customerMaxId < 1) {
+        throw new Error(`seedFakeOrdersForCycle: no customers found (customerMaxId=${customerMaxId})`);
+      }
+      if (!Number.isFinite(productMaxId) || productMaxId < 1) {
+        throw new Error(`seedFakeOrdersForCycle: no products found (productMaxId=${productMaxId})`);
+      }
+
+      const [productRows] = await conn.query('SELECT id, price FROM products');
+      const productPriceById = new Map(
+        (Array.isArray(productRows) ? productRows : []).map((r) => [Number(r.id), Number(r.price)]),
+      );
+
+      const batch = generateOrderBatch({
+        orderStartId,
+        orderCount: SEED_ORDERS_PER_CYCLE,
+        customerMaxId,
+        productMaxId,
+        productPriceById,
+        nowMs: Date.now(),
+      });
+
+      logStep(
+        logPath,
+        `SEED ${cycleId}: appending orders=${batch.orders.length} order_items=${batch.orderItems.length} payments=${batch.payments.length} startingAtOrderId=${orderStartId}`,
+      );
+
+      await bulkInsert(
+        conn,
+        'INSERT INTO orders (id, customer_id, order_date, status, total_amount, created_at) VALUES ?',
+        batch.orders,
+        1000,
+      );
+      await bulkInsert(
+        conn,
+        'INSERT INTO order_items (order_id, product_id, quantity, unit_price, line_total) VALUES ?',
+        batch.orderItems,
+        2000,
+      );
+      await bulkInsert(
+        conn,
+        'INSERT INTO payments (order_id, amount, payment_method, paid_at, status) VALUES ?',
+        batch.payments,
+        2000,
+      );
+
+      await conn.commit();
+
+      markStep({ state, runId, cycleId, step: 'seeder', value: {} });
+      writeStateAtomic(state);
+    } catch (e) {
+      try {
+        await conn.rollback();
+      } catch {
+        // ignore rollback errors
+      }
+      throw e;
+    } finally {
+      await conn.end();
+    }
+  }
+
+  function logWatcherTimingsFromFile({ logPath }) {
+    const watcherJsonPath = path.resolve('runs', runId, 'watcher.json');
+    try {
+      const raw = fs.readFileSync(watcherJsonPath, 'utf8');
+      const watcher = JSON.parse(raw);
+      const timings = Array.isArray(watcher?.timings) ? watcher.timings : [];
+      for (const t of timings) {
+        logStep(logPath, `QUERY ${t.name} time_ms=${t.time_ms} row_count=${t.row_count}`);
+      }
+    } catch (e) {
+      logStep(logPath, `WARN failed to read watcher timings at ${watcherJsonPath}: ${String(e).slice(0, 200)}`);
+    }
+  }
+
   const state = loadState();
   const runId = runIdFromArgs(argv, state);
   state.activeRunId = runId;
@@ -341,8 +471,21 @@ async function main() {
         const waitUntil = getCycleNextEligibleAt(lastCycleId);
         const now = Date.now();
         if (typeof waitUntil === 'number' && now < waitUntil) {
-          logStep(logPath, `WAIT before starting ${nextCycleId}: previous ${lastCycleId} completed; waitingMs=${waitUntil - now}`);
-          await sleep(waitUntil - now);
+          const waitMsToSpend = waitUntil - now;
+          logStep(
+            logPath,
+            `WAIT before starting ${nextCycleId}: previous ${lastCycleId} completed; waitingMs=${waitMsToSpend}`,
+          );
+
+          const heartbeatMs = 5 * 60 * 1000;
+          let waited = 0;
+          while (waited + heartbeatMs <= waitMsToSpend) {
+            await sleep(heartbeatMs);
+            waited += heartbeatMs;
+            logStep(logPath, `HEARTBEAT waitingMs=${waited}`);
+          }
+          const remaining = waitMsToSpend - waited;
+          if (remaining > 0) await sleep(remaining);
         }
         cycleId = nextCycleId;
       }
@@ -355,6 +498,12 @@ async function main() {
   try {
     while (true) {
       const cycleNum = parseCycleNum(cycleId);
+
+      if (maxCycles !== Infinity && typeof cycleNum === 'number' && cycleNum > maxCycles) {
+        logStep(logPath, `CYCLE limit reached maxCycles=${maxCycles}; not starting ${cycleId}.`);
+        break;
+      }
+
       const cycle = ensureCycle(state, runId, cycleId);
       state.runs[runId] = state.runs[runId] ?? { cycles: {} };
 
@@ -365,6 +514,11 @@ async function main() {
       writeStateAtomic(state);
 
       logStep(logPath, `CYCLE ${cycleId} begin`);
+
+      // Append fake orders so Watcher can detect new slowness in later cycles.
+      if (typeof cycleNum === 'number' && cycleNum > 1) {
+        await seedFakeOrdersForCycle({ logPath, cycleId });
+      }
 
       const firstIncomplete = findFirstIncompleteStep({ state, runId, cycleId });
       if (firstIncomplete) logStep(logPath, `RESUMED from ${firstIncomplete}`);
@@ -387,6 +541,9 @@ async function main() {
           },
         });
       }
+
+      // Log each query's time for this cycle (from watcher.json).
+      logWatcherTimingsFromFile({ logPath });
 
       // Doctor
       if (!stepDone({ state, runId, cycleId, step: 'doctor' })) {
@@ -670,7 +827,7 @@ async function main() {
       if (unfinished.length === 0) {
         cycle.completed = true;
         cycle.completedAt = Date.now();
-        cycle.nextEligibleAt = cycle.completedAt + 20 * 60 * 1000;
+        cycle.nextEligibleAt = cycle.completedAt + waitMs;
         writeStateAtomic(state);
       } else {
         // Leave cycle.completed=false so next invocation resumes this cycle.
@@ -683,8 +840,23 @@ async function main() {
       if (once) break;
       if (cycle.completed !== true) break;
 
-      logStep(logPath, `CYCLE ${cycleId} complete wait 20 minutes`);
-      await sleep(20 * 60 * 1000);
+      if (maxCycles !== Infinity && typeof cycleNum === 'number' && cycleNum >= maxCycles) {
+        logStep(logPath, `CYCLE limit reached maxCycles=${maxCycles}; exiting after completing ${cycleId}.`);
+        break;
+      }
+
+      logStep(logPath, `CYCLE ${cycleId} complete wait ${waitMinutes} minutes`);
+
+      // HEARTBEAT every 5 minutes while waiting.
+      const heartbeatMs = 5 * 60 * 1000;
+      let waited = 0;
+      while (waited + heartbeatMs <= waitMs) {
+        await sleep(heartbeatMs);
+        waited += heartbeatMs;
+        logStep(logPath, `HEARTBEAT cycle=${cycleId} waitedMinutes=${waited / 60_000}`);
+      }
+      const remaining = waitMs - waited;
+      if (remaining > 0) await sleep(remaining);
 
       const nextN = typeof cycleNum === 'number' ? cycleNum + 1 : getMaxCycleNumber() + 1;
       cycleId = `cycle-${nextN}`;

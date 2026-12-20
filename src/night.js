@@ -255,218 +255,439 @@ async function main() {
   const state = loadState();
   const runId = runIdFromArgs(argv, state);
   state.activeRunId = runId;
-
-  // Use one cycle for --once; otherwise increment.
-  const cycleId = once ? 'cycle-1' : 'cycle-1';
-
-  const cycle = ensureCycle(state, runId, cycleId);
-  state.runs[runId] = state.runs[runId] ?? { cycles: {} };
-  writeStateAtomic(state);
+  state.runs = state.runs ?? {};
 
   const logPath = path.resolve('runs', `night-${runId}.log`);
+  writeStateAtomic(state);
   logStep(logPath, `START runId=${runId} once=${once}`);
+
+  const parseCycleNum = (cycleId) => {
+    const m = /^cycle-(\d+)$/.exec(cycleId);
+    return m ? Number(m[1]) : undefined;
+  };
+
+  const getRunCycles = () => state.runs?.[runId]?.cycles ?? {};
+
+  function queryPassedAnyCycle(queryName) {
+    const cycles = getRunCycles();
+    for (const cid of Object.keys(cycles)) {
+      if (stepDone({ state, runId, cycleId: cid, queryName, step: 'passed' })) return true;
+    }
+    return false;
+  }
+
+  function queryGivenUpAnyCycle(queryName) {
+    const cycles = getRunCycles();
+    for (const cid of Object.keys(cycles)) {
+      if (stepDone({ state, runId, cycleId: cid, queryName, step: 'given_up' })) return true;
+    }
+    return false;
+  }
+
+  function queryPrAnyCycle(queryName) {
+    const cycles = getRunCycles();
+    for (const cid of Object.keys(cycles)) {
+      if (
+        stepDone({ state, runId, cycleId: cid, queryName, step: 'pr#1' }) ||
+        stepDone({ state, runId, cycleId: cid, queryName, step: 'pr#2' })
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isCycleCompleted(cycleId) {
+    return state?.runs?.[runId]?.cycles?.[cycleId]?.completed === true;
+  }
+
+  function getCycleNextEligibleAt(cycleId) {
+    const x = state?.runs?.[runId]?.cycles?.[cycleId]?.nextEligibleAt;
+    return typeof x === 'number' ? x : undefined;
+  }
+
+  function getMaxCycleNumber() {
+    const cycles = getRunCycles();
+    let max = 0;
+    for (const cid of Object.keys(cycles)) {
+      const n = parseCycleNum(cid);
+      if (typeof n === 'number' && n > max) max = n;
+    }
+    return max;
+  }
+
+  // Decide which cycle to start/resume on this process invocation.
+  let cycleId;
+  if (once) {
+    cycleId = 'cycle-1';
+    const alreadyDone = isCycleCompleted(cycleId);
+    if (alreadyDone) {
+      logStep(logPath, `CYCLE ${cycleId} already completed; exiting (once mode).`);
+      return;
+    }
+  } else {
+    const cycles = getRunCycles();
+    const hasAny = Object.keys(cycles).length > 0;
+    if (!hasAny) {
+      cycleId = 'cycle-1';
+    } else {
+      const maxN = getMaxCycleNumber();
+      const lastCycleId = `cycle-${maxN}`;
+      if (!isCycleCompleted(lastCycleId)) {
+        cycleId = lastCycleId;
+      } else {
+        const nextN = maxN + 1;
+        const nextCycleId = `cycle-${nextN}`;
+        const waitUntil = getCycleNextEligibleAt(lastCycleId);
+        const now = Date.now();
+        if (typeof waitUntil === 'number' && now < waitUntil) {
+          logStep(logPath, `WAIT before starting ${nextCycleId}: previous ${lastCycleId} completed; waitingMs=${waitUntil - now}`);
+          await sleep(waitUntil - now);
+        }
+        cycleId = nextCycleId;
+      }
+    }
+  }
 
   const harnessDef = defineHarness({ name: 'querynight-night' });
   const harness = await harnessDef.start();
 
   try {
-    const firstIncomplete = findFirstIncompleteStep({ state, runId, cycleId });
-    if (firstIncomplete) logStep(logPath, `RESUMED from ${firstIncomplete}`);
+    while (true) {
+      const cycleNum = parseCycleNum(cycleId);
+      const cycle = ensureCycle(state, runId, cycleId);
+      state.runs[runId] = state.runs[runId] ?? { cycles: {} };
 
-    // Watcher
-    if (!stepDone({ state, runId, cycleId, step: 'watcher' })) {
-      await runWithRateLimitRetry({
-        logPath,
-        stepLabel: 'watcher',
-        fn: async () => {
-          logStep(logPath, 'STEP watcher start');
-          const proc = harness.defineAgentProcess(createWatcherAgent({ runId }));
-          const res = await proc.start();
-          const value = res?.value;
-          const slowQueries = Array.isArray(value?.slowQueries) ? value.slowQueries.map((q) => q.name) : [];
-          cycle.slowQueries = slowQueries;
-          markStep({ state, runId, cycleId, step: 'watcher', value: { value } });
-          writeStateAtomic(state);
-          logStep(logPath, `STEP watcher done slowQueries=${slowQueries.length}`);
-        },
-      });
-    }
-
-    // Doctor
-    if (!stepDone({ state, runId, cycleId, step: 'doctor' })) {
-      await runWithRateLimitRetry({
-        logPath,
-        stepLabel: 'doctor',
-        fn: async () => {
-          logStep(logPath, 'STEP doctor start');
-          const proc = harness.defineAgentProcess(createDoctorAgent({ runId }));
-          const res = await proc.start();
-          const value = res?.value;
-          markStep({ state, runId, cycleId, step: 'doctor', value: { value } });
-          logStep(logPath, 'STEP doctor done');
-        },
-      });
-    }
-
-    const slowQueries = Array.isArray(state.runs[runId]?.cycles?.[cycleId]?.slowQueries)
-      ? state.runs[runId].cycles[cycleId].slowQueries
-      : [];
-
-    for (const queryName of slowQueries) {
-      if (stepDone({ state, runId, cycleId, queryName, step: 'passed' })) {
-        logStep(logPath, `SKIP query=${queryName} passed=true`);
-        continue;
-      }
-      if (stepDone({ state, runId, cycleId, queryName, step: 'given_up' })) {
-        logStep(logPath, `SKIP query=${queryName} given_up=true`);
-        continue;
+      if (!cycle.startedAt) {
+        cycle.startedAt = Date.now();
       }
 
-      // Attempts: limiter is max 2 fix attempts.
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        const fixerStep = `fixer#${attempt}`;
-        const proverStep = `prover#${attempt}`;
-        const prStep = `pr#${attempt}`;
+      writeStateAtomic(state);
 
-        // If we already proved pass, don't do more.
-        if (stepDone({ state, runId, cycleId, queryName, step: 'passed' })) break;
+      logStep(logPath, `CYCLE ${cycleId} begin`);
 
-        // Prover must exist before next fixer attempt starts.
-        if (attempt > 1) {
-          const prevProverStep = `prover#${attempt - 1}`;
-          const prevProverDone = stepDone({ state, runId, cycleId, queryName, step: prevProverStep });
-          if (prevProverDone) {
-            const prev = getStepValue({ state, runId, cycleId, queryName, step: prevProverStep });
-            if (prev?.proverValue?.pass === true) {
-              break;
-            }
-          }
+      const firstIncomplete = findFirstIncompleteStep({ state, runId, cycleId });
+      if (firstIncomplete) logStep(logPath, `RESUMED from ${firstIncomplete}`);
+
+      // Watcher
+      if (!stepDone({ state, runId, cycleId, step: 'watcher' })) {
+        await runWithRateLimitRetry({
+          logPath,
+          stepLabel: 'watcher',
+          fn: async () => {
+            logStep(logPath, 'STEP watcher start');
+            const proc = harness.defineAgentProcess(createWatcherAgent({ runId }));
+            const res = await proc.start();
+            const value = res?.value;
+            const slowQueries = Array.isArray(value?.slowQueries) ? value.slowQueries.map((q) => q.name) : [];
+            cycle.slowQueries = slowQueries;
+            markStep({ state, runId, cycleId, step: 'watcher', value: { value } });
+            writeStateAtomic(state);
+            logStep(logPath, `STEP watcher done slowQueries=${slowQueries.length}`);
+          },
+        });
+      }
+
+      // Doctor
+      if (!stepDone({ state, runId, cycleId, step: 'doctor' })) {
+        await runWithRateLimitRetry({
+          logPath,
+          stepLabel: 'doctor',
+          fn: async () => {
+            logStep(logPath, 'STEP doctor start');
+            const proc = harness.defineAgentProcess(createDoctorAgent({ runId }));
+            const res = await proc.start();
+            const value = res?.value;
+            markStep({ state, runId, cycleId, step: 'doctor', value: { value } });
+            logStep(logPath, 'STEP doctor done');
+          },
+        });
+      }
+
+      const slowQueries = Array.isArray(state.runs[runId]?.cycles?.[cycleId]?.slowQueries)
+        ? state.runs[runId].cycles[cycleId].slowQueries
+        : [];
+
+      const priorCycleIds = Object.keys(getRunCycles()).filter((cid) => {
+        if (cid === cycleId) return false;
+        const n = parseCycleNum(cid);
+        if (typeof n !== 'number') return false;
+        if (typeof cycleNum === 'number') return n < cycleNum;
+        return true;
+      });
+
+      const priorPassed = new Set();
+      const priorGivenUp = new Set();
+      for (const queryName of slowQueries) {
+        if (priorCycleIds.some((cid) => stepDone({ state, runId, cycleId: cid, queryName, step: 'passed' }))) {
+          priorPassed.add(queryName);
         }
+        if (
+          priorCycleIds.some((cid) => stepDone({ state, runId, cycleId: cid, queryName, step: 'given_up' }))
+        ) {
+          priorGivenUp.add(queryName);
+        }
+      }
 
-        // Fixer
-        if (!stepDone({ state, runId, cycleId, queryName, step: fixerStep })) {
-          // If attempt > 1, build feedback from prover failure of attempt-1.
-          let extraPrompt = '';
-          if (attempt > 1) {
-            const prevProver = getStepValue({ state, runId, cycleId, queryName, step: `prover#${attempt - 1}` });
-            extraPrompt = buildFixerExtraPromptFromProverFailure({ queryName, proverValue: prevProver?.proverValue });
-          }
+      for (const queryName of slowQueries) {
+        const passedInThisCycle = stepDone({ state, runId, cycleId, queryName, step: 'passed' });
 
-          logStep(logPath, `STEP fixer start attempt=${attempt} query=${queryName}`);
-          await runWithRateLimitRetry({
+        if (queryGivenUpAnyCycle(queryName)) {
+          logStep(
             logPath,
-            stepLabel: `fixer#${attempt}`,
-            fn: async () => {
-              const proc = harness.defineAgentProcess(
-                createFixerAgent({
-                  repoRoot: process.cwd(),
-                  queryPrefix: queryName,
-                  extraPrompt,
-                }),
-              );
-              const res = await proc.start();
-              const value = res?.value;
-              markStep({ state, runId, cycleId, queryName, step: fixerStep, value: { fixerValue: value } });
-              const branchName = value?.branchName;
-              logStep(logPath, `STEP fixer done attempt=${attempt} query=${queryName} branch=${branchName}`);
-            },
-          });
-        }
-
-        const fixerVal = getStepValue({ state, runId, cycleId, queryName, step: fixerStep });
-        const branchName = fixerVal?.fixerValue?.branchName;
-
-        if (!branchName) {
-          logStep(logPath, `STEP fixer missing branch attempt=${attempt} query=${queryName}`);
-          // mark as given up after attempt 2 if still not done
-          if (attempt === 2) markStep({ state, runId, cycleId, queryName, step: 'given_up', value: {} });
+            `SKIP query=${queryName} given_up=true${priorGivenUp.has(queryName) ? ' (prior cycle)' : ''}`,
+          );
           continue;
         }
 
-        // Prover
-        if (!stepDone({ state, runId, cycleId, queryName, step: proverStep })) {
-          logStep(logPath, `STEP prover start attempt=${attempt} query=${queryName}`);
-          await runWithRateLimitRetry({
+        // If this query already passed in a prior cycle, skip all fixer/prover work.
+        // But if it passed in *this* cycle and PR is still missing, catch up the PR step.
+        if (queryPassedAnyCycle(queryName) && !passedInThisCycle) {
+          logStep(
             logPath,
-            stepLabel: `prover#${attempt}`,
-            fn: async () => {
-              const proc = harness.defineAgentProcess(
-                createProverAgent({ repoRoot: process.cwd(), fixerBranch: branchName }),
-              );
-              const res = await proc.start();
-              const proverValue = res?.value;
-              const speedup = speedupFromProverValue(proverValue);
-              logStep(
-                logPath,
-                `STEP prover done pass=${proverValue?.pass} speedup=${typeof speedup === 'number' ? speedup.toFixed(2) + 'x' : 'n/a'}`,
-              );
-              markStep({ state, runId, cycleId, queryName, step: proverStep, value: { proverValue } });
-
-              if (proverValue?.pass === true) {
-                markStep({ state, runId, cycleId, queryName, step: 'passed', value: {} });
-              }
-
-              // If prover failed (pass=false), cleanup local branch/worktree.
-              if (proverValue?.pass !== true) {
-                cleanupFixerBranch({ queryName, branchName, logPath });
-              }
-            },
-          });
-        }
-
-        const proverVal = getStepValue({ state, runId, cycleId, queryName, step: proverStep });
-        const proverValue = proverVal?.proverValue;
-
-        if (proverValue?.pass !== true) {
-          // Next attempt only allowed after prover failure; continue to attempt+1.
-          if (attempt === 2) {
-            markStep({ state, runId, cycleId, queryName, step: 'given_up', value: {} });
-            logStep(logPath, `QUERY given_up query=${queryName}`);
-          }
+            `SKIP query=${queryName} passed=true${priorPassed.has(queryName) ? ' (prior cycle)' : ''}`,
+          );
           continue;
         }
 
-        // PR step (only if prover passed)
-        if (!stepDone({ state, runId, cycleId, queryName, step: prStep })) {
-          logStep(logPath, `STEP pr start attempt=${attempt} query=${queryName}`);
+        if (passedInThisCycle) {
+          // Catch up missing PR(s) for the attempt(s) that already passed.
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            const proverStep = `prover#${attempt}`;
+            const prStep = `pr#${attempt}`;
 
-          // Optional: sanity check existing PR for this branch (reuse logic is in pr agent too).
-          try {
-            const prListOut = execFileSync(GH, ['pr', 'list', '--head', branchName, '--state', 'all', '--json', 'number,url'], {
-              cwd: process.cwd(),
-              encoding: 'utf8',
-              stdio: ['ignore', 'pipe', 'pipe'],
+            const proverVal = getStepValue({ state, runId, cycleId, queryName, step: proverStep });
+            if (proverVal?.proverValue?.pass !== true) continue;
+            if (stepDone({ state, runId, cycleId, queryName, step: prStep })) continue;
+
+            const fixerVal = getStepValue({ state, runId, cycleId, queryName, step: `fixer#${attempt}` });
+            const branchName = fixerVal?.fixerValue?.branchName;
+
+            logStep(logPath, `STEP pr(catchup) start attempt=${attempt} query=${queryName}`);
+
+            await runWithRateLimitRetry({
+              logPath,
+              stepLabel: `pr#${attempt}`,
+              fn: async () => {
+                // Optional sanity check existing PR for this branch.
+                if (branchName) {
+                  try {
+                    const prListOut = execFileSync(
+                      GH,
+                      ['pr', 'list', '--head', branchName, '--state', 'all', '--json', 'number,url'],
+                      {
+                        cwd: process.cwd(),
+                        encoding: 'utf8',
+                        stdio: ['ignore', 'pipe', 'pipe'],
+                      },
+                    );
+                    const prs = safeJsonParse(prListOut);
+                    if (Array.isArray(prs) && prs.length > 0) {
+                      logStep(logPath, `PR exists to reuse query=${queryName} prNumber=${prs[0].number}`);
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }
+
+                const proc = harness.defineAgentProcess(
+                  createPrAgent({ repoRoot: process.cwd(), queryPrefix: queryName }),
+                );
+                const res = await proc.start();
+                const value = res?.value;
+                markStep({ state, runId, cycleId, queryName, step: prStep, value: { prValue: value } });
+                logStep(logPath, `STEP pr done attempt=${attempt} query=${queryName} status=${value?.status || value?.step}`);
+              },
             });
-            const prs = safeJsonParse(prListOut);
-            if (Array.isArray(prs) && prs.length > 0) {
-              logStep(logPath, `PR exists to reuse query=${queryName} prNumber=${prs[0].number}`);
-            }
-          } catch {
-            // ignore
           }
 
-          await runWithRateLimitRetry({
-            logPath,
-            stepLabel: `pr#${attempt}`,
-            fn: async () => {
-              const proc = harness.defineAgentProcess(createPrAgent({ repoRoot: process.cwd(), queryPrefix: queryName }));
-              const res = await proc.start();
-              const value = res?.value;
-              markStep({ state, runId, cycleId, queryName, step: prStep, value: { prValue: value } });
-              logStep(logPath, `STEP pr done attempt=${attempt} query=${queryName} status=${value?.status || value?.step}`);
-            },
-          });
+          continue;
         }
 
-        // Stop after successful pass.
-        break;
-      }
-    }
+        // Attempts: limiter is max 2 fix attempts per night (enforced by cycle completion + resume).
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          const fixerStep = `fixer#${attempt}`;
+          const proverStep = `prover#${attempt}`;
+          const prStep = `pr#${attempt}`;
 
-    if (!once) {
-      logStep(logPath, 'CYCLE complete wait 20 minutes');
+          // If we already proved pass, don't do more.
+          if (stepDone({ state, runId, cycleId, queryName, step: 'passed' })) break;
+
+          // Prover must exist before next fixer attempt starts.
+          if (attempt > 1) {
+            const prevProverStep = `prover#${attempt - 1}`;
+            const prevProverDone = stepDone({ state, runId, cycleId, queryName, step: prevProverStep });
+            if (prevProverDone) {
+              const prev = getStepValue({ state, runId, cycleId, queryName, step: prevProverStep });
+              if (prev?.proverValue?.pass === true) {
+                break;
+              }
+            }
+          }
+
+          // Fixer
+          if (!stepDone({ state, runId, cycleId, queryName, step: fixerStep })) {
+            // If attempt > 1, build feedback from prover failure of attempt-1.
+            let extraPrompt = '';
+            if (attempt > 1) {
+              const prevProver = getStepValue({
+                state,
+                runId,
+                cycleId,
+                queryName,
+                step: `prover#${attempt - 1}`,
+              });
+              extraPrompt = buildFixerExtraPromptFromProverFailure({ queryName, proverValue: prevProver?.proverValue });
+            }
+
+            logStep(logPath, `STEP fixer start attempt=${attempt} query=${queryName}`);
+            await runWithRateLimitRetry({
+              logPath,
+              stepLabel: `fixer#${attempt}`,
+              fn: async () => {
+                const proc = harness.defineAgentProcess(
+                  createFixerAgent({
+                    repoRoot: process.cwd(),
+                    queryPrefix: queryName,
+                    extraPrompt,
+                  }),
+                );
+                const res = await proc.start();
+                const value = res?.value;
+                markStep({ state, runId, cycleId, queryName, step: fixerStep, value: { fixerValue: value } });
+                const branchName = value?.branchName;
+                logStep(logPath, `STEP fixer done attempt=${attempt} query=${queryName} branch=${branchName}`);
+              },
+            });
+          }
+
+          const fixerVal = getStepValue({ state, runId, cycleId, queryName, step: fixerStep });
+          const branchName = fixerVal?.fixerValue?.branchName;
+
+          if (!branchName) {
+            logStep(logPath, `STEP fixer missing branch attempt=${attempt} query=${queryName}`);
+            // mark as given up after attempt 2 if still not done
+            if (attempt === 2) markStep({ state, runId, cycleId, queryName, step: 'given_up', value: {} });
+            continue;
+          }
+
+          // Prover
+          if (!stepDone({ state, runId, cycleId, queryName, step: proverStep })) {
+            logStep(logPath, `STEP prover start attempt=${attempt} query=${queryName}`);
+            await runWithRateLimitRetry({
+              logPath,
+              stepLabel: `prover#${attempt}`,
+              fn: async () => {
+                const proc = harness.defineAgentProcess(
+                  createProverAgent({ repoRoot: process.cwd(), fixerBranch: branchName }),
+                );
+                const res = await proc.start();
+                const proverValue = res?.value;
+                const speedup = speedupFromProverValue(proverValue);
+                logStep(
+                  logPath,
+                  `STEP prover done pass=${proverValue?.pass} speedup=${typeof speedup === 'number' ? speedup.toFixed(2) + 'x' : 'n/a'}`,
+                );
+                markStep({ state, runId, cycleId, queryName, step: proverStep, value: { proverValue } });
+
+                if (proverValue?.pass === true) {
+                  markStep({ state, runId, cycleId, queryName, step: 'passed', value: {} });
+                }
+
+                // If prover failed (pass=false), cleanup local branch/worktree.
+                if (proverValue?.pass !== true) {
+                  cleanupFixerBranch({ queryName, branchName, logPath });
+                }
+              },
+            });
+          }
+
+          const proverVal = getStepValue({ state, runId, cycleId, queryName, step: proverStep });
+          const proverValue = proverVal?.proverValue;
+
+          if (proverValue?.pass !== true) {
+            // Next attempt only allowed after prover failure; continue to attempt+1.
+            if (attempt === 2) {
+              markStep({ state, runId, cycleId, queryName, step: 'given_up', value: {} });
+              logStep(logPath, `QUERY given_up query=${queryName}`);
+            }
+            continue;
+          }
+
+          // PR step (only if prover passed)
+          if (!stepDone({ state, runId, cycleId, queryName, step: prStep })) {
+            logStep(logPath, `STEP pr start attempt=${attempt} query=${queryName}`);
+
+            // Optional: sanity check existing PR for this branch (reuse logic is in pr agent too).
+            try {
+              const prListOut = execFileSync(
+                GH,
+                ['pr', 'list', '--head', branchName, '--state', 'all', '--json', 'number,url'],
+                {
+                  cwd: process.cwd(),
+                  encoding: 'utf8',
+                  stdio: ['ignore', 'pipe', 'pipe'],
+                },
+              );
+              const prs = safeJsonParse(prListOut);
+              if (Array.isArray(prs) && prs.length > 0) {
+                logStep(logPath, `PR exists to reuse query=${queryName} prNumber=${prs[0].number}`);
+              }
+            } catch {
+              // ignore
+            }
+
+            await runWithRateLimitRetry({
+              logPath,
+              stepLabel: `pr#${attempt}`,
+              fn: async () => {
+                const proc = harness.defineAgentProcess(
+                  createPrAgent({ repoRoot: process.cwd(), queryPrefix: queryName }),
+                );
+                const res = await proc.start();
+                const value = res?.value;
+                markStep({ state, runId, cycleId, queryName, step: prStep, value: { prValue: value } });
+                logStep(logPath, `STEP pr done attempt=${attempt} query=${queryName} status=${value?.status || value?.step}`);
+              },
+            });
+          }
+
+          // Stop after successful pass.
+          break;
+        }
+      }
+
+      const passedCount = slowQueries.filter((q) => queryPassedAnyCycle(q)).length;
+      const givenUpCount = slowQueries.filter((q) => queryGivenUpAnyCycle(q)).length;
+      const skippedPriorCount = slowQueries.filter((q) => priorPassed.has(q) || priorGivenUp.has(q)).length;
+      // A cycle is considered complete only after every query has either (a) been given up, or (b)
+      // has a completed PR step (which implies prover pass).
+      const unfinished = slowQueries.filter((q) => !queryGivenUpAnyCycle(q) && !queryPrAnyCycle(q));
+
+      const summary = `summary slowQueries=${slowQueries.length} passed=${passedCount} given_up=${givenUpCount} skipped_prior=${skippedPriorCount} unfinished=${unfinished.length}`;
+      logStep(logPath, `CYCLE ${cycleId} end ${summary}`);
+
+      if (unfinished.length === 0) {
+        cycle.completed = true;
+        cycle.completedAt = Date.now();
+        cycle.nextEligibleAt = cycle.completedAt + 20 * 60 * 1000;
+        writeStateAtomic(state);
+      } else {
+        // Leave cycle.completed=false so next invocation resumes this cycle.
+        cycle.completed = false;
+        delete cycle.nextEligibleAt;
+        writeStateAtomic(state);
+        logStep(logPath, `CYCLE ${cycleId} not completed; will resume unfinished queries on next run.`);
+      }
+
+      if (once) break;
+      if (cycle.completed !== true) break;
+
+      logStep(logPath, `CYCLE ${cycleId} complete wait 20 minutes`);
       await sleep(20 * 60 * 1000);
-      // Loop omitted: this runner is intended to be controlled by external scheduler in production.
+
+      const nextN = typeof cycleNum === 'number' ? cycleNum + 1 : getMaxCycleNumber() + 1;
+      cycleId = `cycle-${nextN}`;
     }
   } finally {
     await harness.stop();

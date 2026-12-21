@@ -160,6 +160,126 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       allowedFiles.push(migrationsDir); // directory itself not used; file-level allowlist checked below
 
       // tirion prompt: force edits to only the query file + optional single migration.
+      function stripSchemaPrefixes(text) {
+        return String(text ?? '')
+          // qn_sales.orders / `qn_sales`.`orders`
+          .replace(/`?qn_sales`?\s*\./g, '')
+          // Just in case: qn_sales_ prefix patterns (rare)
+          .replace(/\bqn_sales_/g, '');
+      }
+
+      function summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes }) {
+        const lines = [];
+
+        const explain = diagnosis?.explain_format_json ?? {};
+        const queryPlan = explain?.query_plan;
+        const explainTime = diagnosis?.time_ms;
+        const rowCount = diagnosis?.row_count;
+
+        lines.push(
+          `${queryName}: time_ms=${typeof explainTime === 'number' ? explainTime : 'n/a'} row_count=${typeof rowCount === 'number' ? rowCount : 'n/a'}`,
+        );
+
+        const tableScans = [];
+        const usedIndexes = [];
+        const dependentSubqueries = [];
+
+        const seenScan = new Set();
+        const seenIndex = new Set();
+
+        const walk = (node) => {
+          if (!node) return;
+          if (Array.isArray(node)) {
+            for (const x of node) walk(x);
+            return;
+          }
+          if (typeof node !== 'object') return;
+
+          const op = node.operation;
+          if (typeof op === 'string') {
+            const scanM = /Table scan on\s+([^\s]+)/i.exec(op);
+            if (scanM && node.table_name) {
+              const t = String(node.table_name);
+              const key = `scan:${t}`;
+              if (!seenScan.has(key)) {
+                seenScan.add(key);
+                tableScans.push({ table: t, estimated_rows: node.estimated_rows });
+              }
+            }
+
+            const isIndex = typeof node.index_name === 'string' && /Index/i.test(op);
+            if (isIndex && node.index_name && node.table_name) {
+              const idx = String(node.index_name);
+              const t = String(node.table_name);
+              const key = `idx:${idx}`;
+              if (!seenIndex.has(key)) {
+                seenIndex.add(key);
+                usedIndexes.push({ index: idx, table: t, estimated_rows: node.estimated_rows });
+              }
+            }
+          }
+
+          if (node.dependent === true) {
+            const heading = node.heading || node.operation;
+            if (heading) dependentSubqueries.push(String(heading));
+          }
+
+          if (node.inputs) walk(node.inputs);
+          if (node.input) walk(node.input);
+        };
+
+        walk(queryPlan);
+
+        const compactTop = (arr, n) => arr.slice(0, n);
+
+        const scanParts = compactTop(tableScans, 3).map((s) => {
+          const est = typeof s.estimated_rows === 'number' ? `~${Math.round(s.estimated_rows)}` : '';
+          return `${stripSchemaPrefixes(s.table)}${est ? `(${est})` : ''}`;
+        });
+        lines.push(`Table scans: ${scanParts.length ? scanParts.join(', ') : 'n/a'}`);
+
+        const idxParts = compactTop(usedIndexes, 4).map((i) => {
+          const est = typeof i.estimated_rows === 'number' ? `~${Math.round(i.estimated_rows)}` : '';
+          return `${stripSchemaPrefixes(i.index)} on ${stripSchemaPrefixes(i.table)}${est ? `(${est})` : ''}`;
+        });
+        lines.push(`Indexes used: ${idxParts.length ? idxParts.join(', ') : 'n/a'}`);
+
+        // Indexes that exist (from Doctor's table_indexes.json)
+        const existParts = [];
+        const idxByTable = tableIndexes && typeof tableIndexes === 'object' ? tableIndexes : {};
+        for (const t of Object.keys(idxByTable).slice(0, 3)) {
+          const rows = idxByTable[t];
+          if (!Array.isArray(rows) || rows.length === 0) continue;
+          const keyNames = [...new Set(rows.map((r) => r.Key_name).filter(Boolean))].slice(0, 6);
+          existParts.push(`${stripSchemaPrefixes(t)}=[${keyNames.join(', ')}]`);
+        }
+        lines.push(
+          `Indexes exist (sample): ${existParts.length ? existParts.join('; ') : 'n/a'}`,
+        );
+
+        const depParts = [...new Set(dependentSubqueries)].slice(0, 3).map((d) => stripSchemaPrefixes(d));
+        lines.push(`Dependent subqueries: ${depParts.length ? depParts.join(' | ') : 'n/a'}`);
+
+        // Ensure <=10 lines.
+        return lines.slice(0, 10);
+      }
+
+      // Load table index inventory produced by Doctor (optional).
+      let tableIndexes = undefined;
+      try {
+        const tableIndexesPath = path.resolve('artifacts', diagnosisRunId, 'table_indexes.json');
+        if (fs.existsSync(tableIndexesPath)) {
+          tableIndexes = JSON.parse(fs.readFileSync(tableIndexesPath, 'utf8'));
+        }
+      } catch {
+        tableIndexes = undefined;
+      }
+
+      const diagnosisSummaryLines = summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes });
+      const diagnosisSummary = diagnosisSummaryLines.map((l) => stripSchemaPrefixes(l)).join('\n');
+
+      const sqlCurrentStripped = stripSchemaPrefixes(sqlCurrent);
+
       const prompt = [
         `You are a code fixer for a MySQL performance regression in QueryNight.`,
         `Task: produce a faster SQL query that returns IDENTICAL rows and identical ORDER (same ordering) as the current query.`,
@@ -173,16 +293,16 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         `- For slow queries, indexes are usually required. Prefer creating composite indexes on the join columns and filter columns that Doctor's diagnosis shows are unindexed (or only weakly indexed).`,
         `- Replace correlated subqueries with set-based rewrites: use JOINs to grouped derived tables (GROUP BY) or window functions where appropriate (MySQL 8+).`,
         ``,
-        `Doctor diagnosis (latest): runId=${diagnosisRunId}`,
-        JSON.stringify(diagnosis, null, 2),
+        `Doctor diagnosis (summary; <=10 lines, no raw EXPLAIN JSON): runId=${diagnosisRunId}`,
+        diagnosisSummary,
         ``,
         `Current query SQL (replace it with a faster equivalent):`,
-        `${sqlCurrent};`,
+        `${sqlCurrentStripped};`,
         ``,
         `Output requirements:`,
         `1) Modify only the allowed files.`,
         `2) Ensure the rewritten query is deterministic and should keep identical ordering.`,
-        ...(extraPrompt ? [``, `Retry context from Prover (must address):`, extraPrompt] : []),
+        ...(extraPrompt ? [``, `Retry context from Prover (must address):`, stripSchemaPrefixes(extraPrompt)] : []),
       ].join('\n');
 
       // Run tirion headlessly inside the new worktree.

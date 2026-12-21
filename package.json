@@ -12,8 +12,7 @@
     "prove": "node src/prove.js",
     "fixprove": "node src/fixprove.js",
     "pr": "node src/pr.js",
-    "night": "node src/night.js",
-    "report": "node src/report.js"
+    "night": "node src/night.js"
   },
   "keywords": [
     "mysql",
@@ -24,8 +23,6 @@
   "license": "MIT",
   "dependencies": {
     "@future-agi/omega-core": "^1.4.2",
-    "@future-agi/omega-memory": "^1.9.0",
-    "@future-agi/omega-sdk": "^1.9.0",
     "dotenv": "^16.4.7",
     "mysql2": "^3.9.2"
   }

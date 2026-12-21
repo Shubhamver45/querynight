@@ -166,7 +166,7 @@ function main() {
     const list = cycles[cid]?.slowQueries;
     if (Array.isArray(list)) for (const q of list) querySet.add(q);
   }
-  const queries = [...querySet].sort();
+  const queries = [...querySet].sort((a, b) => a.localeCompare(b));
 
   // Timeline from latest log
   const logs = readNightLogs();

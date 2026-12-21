@@ -56,7 +56,7 @@ async function resolveLatestDiagnosisArtifactPath({ queryPrefix }) {
   }
 
   // Artifacts subdir names are ISO-ish; lexicographic sort corresponds to time.
-  const sortedRuns = runs.sort();
+  const sortedRuns = runs.sort((a, b) => a.localeCompare(b));
 
   for (let i = sortedRuns.length - 1; i >= 0; i--) {
     const runId = sortedRuns[i];

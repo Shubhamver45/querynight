@@ -103,17 +103,56 @@ async function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function waitForSonarCheck({ prNumber, pollIntervalMs = 10_000, maxWaitMs = 600_000 }) {
+async function waitForSonarCheck({ prNumber, pollIntervalMs = 15_000, maxWaitMs = 600_000 }) {
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
-    // Note: `gh pr checks --json` fields are limited; help reports includes: name,bucket,state,description,link,workflow,completedAt
-    const checks = ghJson([
-      'pr',
-      'checks',
-      String(prNumber),
-      '--json',
-      'name,bucket,state,description,link,workflow,completedAt',
-    ]);
+    let stdout = '';
+    try {
+      stdout = execFileSync(
+        GH,
+        [
+          'pr',
+          'checks',
+          String(prNumber),
+          '--json',
+          'name,bucket,state,description,link,workflow,completedAt',
+          '--limit',
+          '200',
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+    } catch (e) {
+      const maybeStdout = e?.stdout ? String(e.stdout) : '';
+      if (/no checks reported/i.test(maybeStdout)) {
+        // Treat as "not ready yet".
+        await wait(pollIntervalMs);
+        continue;
+      }
+      // Some gh versions emit plain text to stdout even when the command fails.
+      const maybeAll = `${maybeStdout} ${e?.stderr ? String(e.stderr) : ''}`;
+      if (/no checks reported/i.test(maybeAll)) {
+        await wait(pollIntervalMs);
+        continue;
+      }
+      throw e;
+    }
+
+    const trimmed = stdout ? String(stdout).trim() : '';
+
+    // gh may print a plain-text message instead of JSON.
+    if (!trimmed || /no checks reported/i.test(trimmed)) {
+      await wait(pollIntervalMs);
+      continue;
+    }
+
+    let checks;
+    try {
+      checks = JSON.parse(trimmed);
+    } catch {
+      // If it isn't JSON yet, treat as not ready.
+      await wait(pollIntervalMs);
+      continue;
+    }
 
     const sonar = Array.isArray(checks)
       ? checks.find((c) => /sonarqube/i.test(c.name || '') || /sonar/i.test(c.workflow || ''))
@@ -124,16 +163,27 @@ async function waitForSonarCheck({ prNumber, pollIntervalMs = 10_000, maxWaitMs 
       continue;
     }
 
-    // bucket roughly: pass|fail|pending|skipping|cancel
     const bucket = sonar.bucket;
-    if (bucket && bucket !== 'pending') {
-      return sonar;
+    const state = sonar.state;
+
+    const isPending =
+      bucket === 'pending' ||
+      (typeof state === 'string' && /pending|in progress/i.test(state));
+
+    if (isPending) {
+      await wait(pollIntervalMs);
+      continue;
     }
 
-    await wait(pollIntervalMs);
+    return sonar;
   }
 
-  throw new Error(`timed out waiting for SonarQube check to complete on PR #${prNumber}`);
+  return {
+    timedOut: true,
+    bucket: 'timeout',
+    state: 'timeout',
+    prNumber,
+  };
 }
 
 function safeNum(x) {
@@ -280,9 +330,23 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
         // Poll SonarQube Cloud check.
         const sonarResult = await waitForSonarCheck({ prNumber });
 
-      const sonarPassed = (sonarResult.bucket === 'pass') || /pass/i.test(sonarResult.state || '');
+        if (sonarResult?.timedOut) {
+          return {
+            status: 'failed',
+            step: 'check_timed_out',
+            query: queryName,
+            prNumber,
+            prUrl,
+            fixerBranch,
+            action: 'check_timed_out',
+            sonar: sonarResult,
+            error: 'check timed out',
+          };
+        }
 
-      if (sonarPassed) {
+        const sonarPassed = (sonarResult.bucket === 'pass') || /pass/i.test(sonarResult.state || '');
+
+        if (sonarPassed) {
         try {
           gh(['pr', 'ready', String(prNumber)], 'gh pr ready');
         } catch (e) {
@@ -303,6 +367,7 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       // Failure path: retry once.
       // Note: provide Sonar's issues back to Fixer.
       // We do NOT modify existing proof file; this agent just performs the workflow.
+      const sonarIssues = sonarResult?.description ? String(sonarResult.description) : `bucket=${sonarResult?.bucket || 'n/a'} state=${sonarResult?.state || 'n/a'}`;
       const extraPrompt = `SonarQube Cloud Quality Gate failed for this PR. Issues summary (from gh pr checks):\n${sonarIssues}\n\nPlease revise the SQL to address the Sonar findings. Preserve identical rows and deterministic ORDER BY.`;
 
       // Create a new fixer branch and commit changes.
@@ -390,6 +455,20 @@ export function createPrAgent({ repoRoot, queryPrefix }) {
       const prNumber2 = parsePrNumberFromUrl(prUrl2);
 
       const sonar2 = await waitForSonarCheck({ prNumber: prNumber2 });
+      if (sonar2?.timedOut) {
+        // Keep the new PR in draft (do not mark ready / do not close).
+        return {
+          status: 'failed',
+          step: 'check_timed_out',
+          query: queryName,
+          prNumber: prNumber2,
+          fixerBranch: newBranch,
+          action: 'check_timed_out_after_retry',
+          sonar: sonar2,
+          error: 'check timed out',
+        };
+      }
+
       if ((sonar2.bucket === 'pass') || /pass/i.test(sonar2.state || '')) {
         gh(['pr', 'ready', String(prNumber2)]);
         return {

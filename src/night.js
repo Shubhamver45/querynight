@@ -62,6 +62,17 @@ function safeJsonParse(s) {
   }
 }
 
+function sanitizeBranchNameForPrefix(s) {
+  // Keep consistent with src/agents/pr.js sanitizeBranchName.
+  const normalized = String(s)
+    .toLowerCase()
+    .replace(/[^a-z0-9._/-]+/g, '-')
+    .replace(/-+/g, '-');
+  let out = normalized;
+  while (out.endsWith('/')) out = out.slice(0, -1);
+  return out;
+}
+
 function isRateLimitError(err) {
   const s = String(err ?? '');
   return s.includes('429') || s.includes('503');
@@ -88,6 +99,7 @@ function stepKey({ queryName, step }) {
 
 function ensureRun(state, runId) {
   const run = (state.runs[runId] = state.runs[runId] ?? { cycles: {} });
+  run.repairQueue = run.repairQueue ?? {};
   return run;
 }
 
@@ -414,6 +426,58 @@ async function main() {
     return false;
   }
 
+  function headBranchPrefixForQuery(queryName) {
+    // Matches src/agents/fixer.js branchNameRaw: `fixer/${queryPrefix}-${timestamp}`.
+    return sanitizeBranchNameForPrefix(`fixer/${queryName}-`);
+  }
+
+  function findExistingPrForHeadBranchPrefix({ headPrefix }) {
+    try {
+      const prListOut = execFileSync(
+        GH,
+        ['pr', 'list', '--state', 'all', '--json', 'number,url,headRefName', '--limit', '100'],
+        {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      const prs = safeJsonParse(prListOut);
+      if (!Array.isArray(prs)) return null;
+      return prs.find((pr) => String(pr?.headRefName ?? '').startsWith(headPrefix)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function findLatestPassingFixerBranchForQuery(queryName) {
+    const cycles = getRunCycles();
+    let bestCycleId;
+    let bestN = -Infinity;
+
+    for (const cid of Object.keys(cycles)) {
+      if (!stepDone({ state, runId, cycleId: cid, queryName, step: 'passed' })) continue;
+      const n = parseCycleNum(cid);
+      if (typeof n === 'number' && n > bestN) {
+        bestN = n;
+        bestCycleId = cid;
+      }
+    }
+
+    if (!bestCycleId) return undefined;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const proverVal = getStepValue({ state, runId, cycleId: bestCycleId, queryName, step: `prover#${attempt}` });
+      if (proverVal?.proverValue?.pass !== true) continue;
+
+      const fixerVal = getStepValue({ state, runId, cycleId: bestCycleId, queryName, step: `fixer#${attempt}` });
+      const branchName = fixerVal?.fixerValue?.branchName;
+      if (branchName) return branchName;
+    }
+
+    return undefined;
+  }
+
   function queryPrAnyCycle(queryName) {
     const cycles = getRunCycles();
     for (const cid of Object.keys(cycles)) {
@@ -515,13 +579,16 @@ async function main() {
 
       logStep(logPath, `CYCLE ${cycleId} begin`);
 
+      // Only log RESUMED when we restart a mid-cycle process (i.e. some steps already completed).
+      const cycleHasProgress = !!cycle?.steps && Object.values(cycle.steps).some((s) => s?.completed === true);
+
       // Append fake orders so Watcher can detect new slowness in later cycles.
       if (typeof cycleNum === 'number' && cycleNum > 1) {
         await seedFakeOrdersForCycle({ logPath, cycleId });
       }
 
       const firstIncomplete = findFirstIncompleteStep({ state, runId, cycleId });
-      if (firstIncomplete) logStep(logPath, `RESUMED from ${firstIncomplete}`);
+      if (firstIncomplete && cycleHasProgress) logStep(logPath, `RESUMED from ${firstIncomplete}`);
 
       // Watcher
       if (!stepDone({ state, runId, cycleId, step: 'watcher' })) {
@@ -586,10 +653,66 @@ async function main() {
         }
       }
 
+      // Repairs queued for this specific cycle (next-cycle regression fix, or periodic given_up retry).
+      const repairPromptByQueryName = {};
+      const repairQueue = state.runs?.[runId]?.repairQueue ?? {};
+      if (typeof cycleNum === 'number') {
+        for (const [q, entry] of Object.entries(repairQueue)) {
+          if (entry?.targetCycleNum === cycleNum && typeof entry?.prompt === 'string') {
+            repairPromptByQueryName[q] = entry.prompt;
+          }
+        }
+      }
+
+      // Every 5th cycle: pick one given_up query and allow one more fix attempt.
+      if (typeof cycleNum === 'number' && cycleNum > 0 && cycleNum % 5 === 0) {
+        const candidate = slowQueries
+          .filter((q) => priorGivenUp.has(q) && !repairPromptByQueryName[q] && !queryPassedAnyCycle(q))
+          .sort((a, b) => a.localeCompare(b))[0];
+
+        if (candidate) {
+          let latestCycleId;
+          let latestN = -Infinity;
+          for (const cid of priorCycleIds) {
+            if (stepDone({ state, runId, cycleId: cid, queryName: candidate, step: 'given_up' })) {
+              const n = parseCycleNum(cid);
+              if (typeof n === 'number' && n > latestN) {
+                latestN = n;
+                latestCycleId = cid;
+              }
+            }
+          }
+
+          const lastProverVal =
+            (latestCycleId &&
+              getStepValue({ state, runId, cycleId: latestCycleId, queryName: candidate, step: 'prover#2' })
+                ?.proverValue) ||
+            (latestCycleId &&
+              getStepValue({ state, runId, cycleId: latestCycleId, queryName: candidate, step: 'prover#1' })
+                ?.proverValue) ||
+            undefined;
+
+          const prompt = buildFixerExtraPromptFromProverFailure({ queryName: candidate, proverValue: lastProverVal });
+
+          repairPromptByQueryName[candidate] = prompt;
+          const run = ensureRun(state, runId);
+          run.repairQueue = run.repairQueue ?? {};
+          run.repairQueue[candidate] = { targetCycleNum: cycleNum, prompt };
+          writeStateAtomic(state);
+
+          logStep(logPath, `REPAIR QUEUED query=${candidate} cycle=${cycleId} reason=given_up_retry_every_5th`);
+        }
+      }
+
+      const existingPrByQueryPrefix = new Map();
+
       for (const queryName of slowQueries) {
         const passedInThisCycle = stepDone({ state, runId, cycleId, queryName, step: 'passed' });
 
-        if (queryGivenUpAnyCycle(queryName)) {
+        const queuedPromptForThisCycle = repairPromptByQueryName[queryName];
+
+        // If a query is explicitly queued for repair, do not skip it.
+        if (!queuedPromptForThisCycle && queryGivenUpAnyCycle(queryName)) {
           logStep(
             logPath,
             `SKIP query=${queryName} given_up=true${priorGivenUp.has(queryName) ? ' (prior cycle)' : ''}`,
@@ -599,7 +722,7 @@ async function main() {
 
         // If this query already passed in a prior cycle, skip all fixer/prover work.
         // But if it passed in *this* cycle and PR is still missing, catch up the PR step.
-        if (queryPassedAnyCycle(queryName) && !passedInThisCycle) {
+        if (!queuedPromptForThisCycle && queryPassedAnyCycle(queryName) && !passedInThisCycle) {
           logStep(
             logPath,
             `SKIP query=${queryName} passed=true${priorPassed.has(queryName) ? ' (prior cycle)' : ''}`,
@@ -612,6 +735,27 @@ async function main() {
           for (let attempt = 1; attempt <= 2; attempt++) {
             const proverStep = `prover#${attempt}`;
             const prStep = `pr#${attempt}`;
+
+            // Prefix-based PR reuse: never create a second PR for this query prefix in this run.
+            const headPrefix = headBranchPrefixForQuery(queryName);
+            let existingPr = existingPrByQueryPrefix.get(queryName);
+            if (existingPr === undefined) {
+              existingPr = findExistingPrForHeadBranchPrefix({ headPrefix });
+              existingPrByQueryPrefix.set(queryName, existingPr);
+            }
+
+            if (existingPr) {
+              logStep(logPath, `PR reuse (prefix hit) query=${queryName} prNumber=${existingPr.number}`);
+              markStep({
+                state,
+                runId,
+                cycleId,
+                queryName,
+                step: prStep,
+                value: { prValue: { status: 'reused', prNumber: existingPr.number, prUrl: existingPr.url } },
+              });
+              continue;
+            }
 
             const proverVal = getStepValue({ state, runId, cycleId, queryName, step: proverStep });
             if (proverVal?.proverValue?.pass !== true) continue;
@@ -684,9 +828,11 @@ async function main() {
 
           // Fixer
           if (!stepDone({ state, runId, cycleId, queryName, step: fixerStep })) {
-            // If attempt > 1, build feedback from prover failure of attempt-1.
+            // If attempt===1, use any queued repair feedback; otherwise build feedback from prover failure of attempt-1.
             let extraPrompt = '';
-            if (attempt > 1) {
+            if (attempt === 1 && repairPromptByQueryName[queryName]) {
+              extraPrompt = repairPromptByQueryName[queryName];
+            } else if (attempt > 1) {
               const prevProver = getStepValue({
                 state,
                 runId,
@@ -775,43 +921,101 @@ async function main() {
           if (!stepDone({ state, runId, cycleId, queryName, step: prStep })) {
             logStep(logPath, `STEP pr start attempt=${attempt} query=${queryName}`);
 
-            // Optional: sanity check existing PR for this branch (reuse logic is in pr agent too).
-            try {
-              const prListOut = execFileSync(
-                GH,
-                ['pr', 'list', '--head', branchName, '--state', 'all', '--json', 'number,url'],
-                {
-                  cwd: process.cwd(),
-                  encoding: 'utf8',
-                  stdio: ['ignore', 'pipe', 'pipe'],
-                },
-              );
-              const prs = safeJsonParse(prListOut);
-              if (Array.isArray(prs) && prs.length > 0) {
-                logStep(logPath, `PR exists to reuse query=${queryName} prNumber=${prs[0].number}`);
-              }
-            } catch {
-              // ignore
+            const headPrefix = headBranchPrefixForQuery(queryName);
+            let existingPr = existingPrByQueryPrefix.get(queryName);
+            if (existingPr === undefined) {
+              existingPr = findExistingPrForHeadBranchPrefix({ headPrefix });
+              existingPrByQueryPrefix.set(queryName, existingPr);
             }
 
-            await runWithRateLimitRetry({
-              logPath,
-              stepLabel: `pr#${attempt}`,
-              fn: async () => {
-                const proc = harness.defineAgentProcess(
-                  createPrAgent({ repoRoot: process.cwd(), queryPrefix: queryName }),
-                );
-                const res = await proc.start();
-                const value = res?.value;
-                markStep({ state, runId, cycleId, queryName, step: prStep, value: { prValue: value } });
-                logStep(logPath, `STEP pr done attempt=${attempt} query=${queryName} status=${value?.status || value?.step}`);
-              },
-            });
+            if (existingPr) {
+              logStep(logPath, `PR reuse (prefix hit) query=${queryName} prNumber=${existingPr.number}`);
+              markStep({
+                state,
+                runId,
+                cycleId,
+                queryName,
+                step: prStep,
+                value: { prValue: { status: 'reused', prNumber: existingPr.number, prUrl: existingPr.url } },
+              });
+            } else {
+              await runWithRateLimitRetry({
+                logPath,
+                stepLabel: `pr#${attempt}`,
+                fn: async () => {
+                  const proc = harness.defineAgentProcess(
+                    createPrAgent({ repoRoot: process.cwd(), queryPrefix: queryName }),
+                  );
+                  const res = await proc.start();
+                  const value = res?.value;
+                  markStep({ state, runId, cycleId, queryName, step: prStep, value: { prValue: value } });
+                  logStep(logPath, `STEP pr done attempt=${attempt} query=${queryName} status=${value?.status || value?.step}`);
+                },
+              });
+            }
           }
 
           // Stop after successful pass.
           break;
         }
+      }
+
+      // End-of-cycle regression checks: for every query that has passed, re-run Prover
+      // against the grown data (by re-cloning qn_sales into qn_sales_test).
+      const passedQueriesAny = slowQueries.filter((q) => queryPassedAnyCycle(q));
+      for (const queryName of passedQueriesAny) {
+        if (stepDone({ state, runId, cycleId, queryName, step: 'regression_checked' })) continue;
+
+        const fixerBranch = findLatestPassingFixerBranchForQuery(queryName);
+        if (!fixerBranch) {
+          logStep(logPath, `REGRESSION CHECK ${queryName} speedup=0.00x degraded`);
+          markStep({ state, runId, cycleId, queryName, step: 'regression_checked', value: { ok: false } });
+          continue;
+        }
+
+        await runWithRateLimitRetry({
+          logPath,
+          stepLabel: `regression_prover:${queryName}`,
+          fn: async () => {
+            const proc = harness.defineAgentProcess(
+              createProverAgent({ repoRoot: process.cwd(), fixerBranch }),
+            );
+            const res = await proc.start();
+            const proverValue = res?.value;
+            const speedup = speedupFromProverValue(proverValue);
+            const speedupNum = typeof speedup === 'number' ? speedup : 0;
+            const ok = speedupNum >= 2;
+
+            logStep(
+              logPath,
+              `REGRESSION CHECK ${queryName} speedup=${speedupNum.toFixed(2)}x ${ok ? 'ok' : 'degraded'}`,
+            );
+
+            markStep({
+              state,
+              runId,
+              cycleId,
+              queryName,
+              step: 'regression_checked',
+              value: { ok, speedup: speedupNum, proverValue },
+            });
+
+            if (!ok) {
+              const targetCycleNum = typeof cycleNum === 'number' ? cycleNum + 1 : undefined;
+              if (typeof targetCycleNum === 'number') {
+                const prompt = buildFixerExtraPromptFromProverFailure({ queryName, proverValue });
+                const run = ensureRun(state, runId);
+                run.repairQueue = run.repairQueue ?? {};
+                run.repairQueue[queryName] = { targetCycleNum, prompt };
+                writeStateAtomic(state);
+                logStep(
+                  logPath,
+                  `REPAIR QUEUED query=${queryName} cycle=cycle-${targetCycleNum} reason=regression_degraded`,
+                );
+              }
+            }
+          },
+        });
       }
 
       const passedCount = slowQueries.filter((q) => queryPassedAnyCycle(q)).length;

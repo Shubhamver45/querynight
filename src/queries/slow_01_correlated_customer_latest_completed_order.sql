@@ -12,6 +12,6 @@ SELECT c.id, c.full_name,
         FROM orders o2
         WHERE o2.customer_id = c.id
           AND o2.status = 'completed'
-        ORDER BY o2.order_date DESC
+        ORDER BY o2.order_date DESC, o2.id DESC
         LIMIT 1) AS latest_completed_total_amount
 FROM customers c;

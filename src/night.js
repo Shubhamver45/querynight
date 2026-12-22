@@ -844,24 +844,30 @@ async function main() {
             }
 
             logStep(logPath, `STEP fixer start attempt=${attempt} query=${queryName}`);
-            await runWithRateLimitRetry({
-              logPath,
-              stepLabel: `fixer#${attempt}`,
-              fn: async () => {
-                const proc = harness.defineAgentProcess(
-                  createFixerAgent({
-                    repoRoot: process.cwd(),
-                    queryPrefix: queryName,
-                    extraPrompt,
-                  }),
-                );
-                const res = await proc.start();
-                const value = res?.value;
-                markStep({ state, runId, cycleId, queryName, step: fixerStep, value: { fixerValue: value } });
-                const branchName = value?.branchName;
-                logStep(logPath, `STEP fixer done attempt=${attempt} query=${queryName} branch=${branchName}`);
-              },
-            });
+
+            // Never send fast_* queries to Fixer.
+            if (queryName.startsWith('fast_')) {
+              logStep(logPath, `STEP fixer skipped attempt=${attempt} query=${queryName} reason=fast_prefix`);
+            } else {
+              await runWithRateLimitRetry({
+                logPath,
+                stepLabel: `fixer#${attempt}`,
+                fn: async () => {
+                  const proc = harness.defineAgentProcess(
+                    createFixerAgent({
+                      repoRoot: process.cwd(),
+                      queryPrefix: queryName,
+                      extraPrompt,
+                    }),
+                  );
+                  const res = await proc.start();
+                  const value = res?.value;
+                  markStep({ state, runId, cycleId, queryName, step: fixerStep, value: { fixerValue: value } });
+                  const branchName = value?.branchName;
+                  logStep(logPath, `STEP fixer done attempt=${attempt} query=${queryName} branch=${branchName}`);
+                },
+              });
+            }
           }
 
           const fixerVal = getStepValue({ state, runId, cycleId, queryName, step: fixerStep });

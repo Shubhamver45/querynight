@@ -74,7 +74,7 @@ export function createWatcherAgent({ runId }) {
           const timeMs = hrtimeMs(start, end);
           const rowCount = Array.isArray(rows) ? rows.length : 0;
 
-          const slow = timeMs > 150;
+          const slow = name.startsWith('slow_') && timeMs > 150;
 
           timings.push({
             name,

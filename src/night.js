@@ -78,6 +78,32 @@ function isRateLimitError(err) {
   return s.includes('429') || s.includes('503');
 }
 
+function mentionsQuotaOrRateLimit(text) {
+  const s = String(text ?? '');
+  return (
+    /quota/i.test(s) ||
+    /rate\s*limit/i.test(s) ||
+    /429/.test(s) ||
+    /503/.test(s) ||
+    /RESOURCE_EXHAUSTED/.test(s)
+  );
+}
+
+function toolingBackoffMs(consecutiveToolingFailures) {
+  // consecutiveToolingFailures starts at 1 for the first tooling failure.
+  const n = Math.max(1, Number(consecutiveToolingFailures ?? 1));
+  const start = 5 * 60 * 1000;
+  const max = 30 * 60 * 1000;
+  return Math.min(max, start * 2 ** (n - 1));
+}
+
+async function pauseWholeLoopIfQuotaOrRateLimited({ logPath, text }) {
+  if (!mentionsQuotaOrRateLimit(text)) return;
+  const msg = String(text ?? '');
+  logStep(logPath, `PAUSE whole loop 30m due to quota/rate-limit: ${msg.slice(0, 200)}`);
+  await sleep(30 * 60 * 1000);
+}
+
 function backoffMs(retryIdx) {
   // retryIdx starts at 1
   return Math.min(300_000, 5_000 * 2 ** (retryIdx - 1));
@@ -706,6 +732,9 @@ async function main() {
 
       const existingPrByQueryPrefix = new Map();
 
+      const run = ensureRun(state, runId);
+      run.toolingBackoffByQuery = run.toolingBackoffByQuery ?? {};
+
       for (const queryName of slowQueries) {
         const passedInThisCycle = stepDone({ state, runId, cycleId, queryName, step: 'passed' });
 
@@ -728,6 +757,21 @@ async function main() {
             `SKIP query=${queryName} passed=true${priorPassed.has(queryName) ? ' (prior cycle)' : ''}`,
           );
           continue;
+        }
+
+        // Tooling backoff: retry later in a later cycle.
+        const backoffEntry = run.toolingBackoffByQuery?.[queryName];
+        if (!queuedPromptForThisCycle && typeof backoffEntry?.nextRetryAt === 'number') {
+          const now = Date.now();
+          if (now < backoffEntry.nextRetryAt) {
+            logStep(
+              logPath,
+              `SKIP backoff query=${queryName} nextRetryAt=${new Date(backoffEntry.nextRetryAt).toISOString()} remainingMs=${
+                backoffEntry.nextRetryAt - now
+              }`,
+            );
+            continue;
+          }
         }
 
         if (passedInThisCycle) {
@@ -805,6 +849,8 @@ async function main() {
           continue;
         }
 
+        let scheduledToolingRetry = false;
+
         // Attempts: limiter is max 2 fix attempts per night (enforced by cycle completion + resume).
         for (let attempt = 1; attempt <= 2; attempt++) {
           const fixerStep = `fixer#${attempt}`;
@@ -862,16 +908,87 @@ async function main() {
                   );
                   const res = await proc.start();
                   const value = res?.value;
+
+                  // Tooling failure: schedule retry and do not count as a fix attempt.
+                  if (value?.step === 'tooling_failure') {
+                    scheduledToolingRetry = true;
+                    const prev = run.toolingBackoffByQuery?.[queryName];
+                    const consecutiveToolingFailures = (prev?.consecutiveToolingFailures ?? 0) + 1;
+                    const delayMs = toolingBackoffMs(consecutiveToolingFailures);
+                    const nextRetryAt = Date.now() + delayMs;
+
+                    run.toolingBackoffByQuery[queryName] = {
+                      consecutiveToolingFailures,
+                      nextRetryAt,
+                    };
+                    writeStateAtomic(state);
+
+                    logStep(
+                      logPath,
+                      `TOOLING FAILURE query=${queryName} consecutiveToolingFailures=${consecutiveToolingFailures} delayMs=${delayMs} error=${String(
+                        value?.error ?? value?.message ?? '',
+                      ).slice(0, 200)}`,
+                    );
+
+                    await pauseWholeLoopIfQuotaOrRateLimited({
+                      logPath,
+                      text: value?.error ?? value?.message ?? '',
+                    });
+
+                    return;
+                  }
+
                   markStep({ state, runId, cycleId, queryName, step: fixerStep, value: { fixerValue: value } });
                   const branchName = value?.branchName;
                   logStep(logPath, `STEP fixer done attempt=${attempt} query=${queryName} branch=${branchName}`);
                 },
               });
             }
+
+            if (scheduledToolingRetry) {
+              break;
+            }
           }
 
           const fixerVal = getStepValue({ state, runId, cycleId, queryName, step: fixerStep });
-          const branchName = fixerVal?.fixerValue?.branchName;
+          const fixerValue = fixerVal?.fixerValue;
+
+          // If we resumed and the recorded fixer step was a tooling failure, schedule retry and clear the step.
+          if (fixerValue?.step === 'tooling_failure') {
+            const stepK = stepKey({ queryName, step: fixerStep });
+            const cycle = state?.runs?.[runId]?.cycles?.[cycleId];
+            if (cycle?.steps && stepK in cycle.steps) {
+              delete cycle.steps[stepK];
+              writeStateAtomic(state);
+            }
+
+            scheduledToolingRetry = true;
+            const prev = run.toolingBackoffByQuery?.[queryName];
+            const consecutiveToolingFailures = (prev?.consecutiveToolingFailures ?? 0) + 1;
+            const delayMs = toolingBackoffMs(consecutiveToolingFailures);
+            const nextRetryAt = Date.now() + delayMs;
+
+            run.toolingBackoffByQuery[queryName] = {
+              consecutiveToolingFailures,
+              nextRetryAt,
+            };
+            writeStateAtomic(state);
+
+            logStep(
+              logPath,
+              `TOOLING FAILURE query=${queryName} consecutiveToolingFailures=${consecutiveToolingFailures} delayMs=${delayMs} error=${String(
+                fixerValue?.error ?? fixerValue?.message ?? '',
+              ).slice(0, 200)}`,
+            );
+
+            await pauseWholeLoopIfQuotaOrRateLimited({
+              logPath,
+              text: fixerValue?.error ?? fixerValue?.message ?? '',
+            });
+            break;
+          }
+
+          const branchName = fixerValue?.branchName;
 
           if (!branchName) {
             logStep(logPath, `STEP fixer missing branch attempt=${attempt} query=${queryName}`);

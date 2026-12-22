@@ -260,8 +260,8 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         const depParts = [...new Set(dependentSubqueries)].slice(0, 3).map((d) => stripSchemaPrefixes(d));
         lines.push(`Dependent subqueries: ${depParts.length ? depParts.join(' | ') : 'n/a'}`);
 
-        // Ensure <=10 lines.
-        return lines.slice(0, 10);
+        // Ensure <=8 lines (fits prompt constraint).
+        return lines.slice(0, 8);
       }
 
       // Load table index inventory produced by Doctor (optional).
@@ -281,28 +281,19 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       const sqlCurrentStripped = stripSchemaPrefixes(sqlCurrent);
 
       const prompt = [
-        `You are a code fixer for a MySQL performance regression in QueryNight.`,
-        `Task: produce a faster SQL query that returns IDENTICAL rows and identical ORDER (same ordering) as the current query.`,
-        `Constraints:`,
-        `- Edit ONLY: "src/queries/${queryName}.sql" and, if strictly needed, add EXACTLY ONE migration file under "migrations/". That migration must contain CREATE INDEX statements only (never "IF NOT EXISTS").`,
-        `- Do NOT apply/run migrations against the database. Do NOT change data; only read EXPLAIN/SELECT as needed.`,
-        `- Never prefix table names with a database name (no qn_sales.). Use unqualified table names only, e.g. orders / order_items (never qn_sales.orders or qn_sales.order_items).`,
-        `- ORDER BY must be deterministic: do not use RAND(); if you change ORDER BY, always end it with a unique tie-breaker column (e.g. id or primary key).`,
-        `- Never use "IF NOT EXISTS" with CREATE INDEX; migrations must be deterministic and written without it.`,
-        `- Keep the result column set and column order identical to the current query.`,
-        `- For slow queries, indexes are usually required. Prefer creating composite indexes on the join columns and filter columns that Doctor's diagnosis shows are unindexed (or only weakly indexed).`,
-        `- Replace correlated subqueries with set-based rewrites: use JOINs to grouped derived tables (GROUP BY) or window functions where appropriate (MySQL 8+).`,
-        ``,
-        `Doctor diagnosis (summary; <=10 lines, no raw EXPLAIN JSON): runId=${diagnosisRunId}`,
-        diagnosisSummary,
-        ``,
-        `Current query SQL (replace it with a faster equivalent):`,
+        `Rewrite the SQL in "src/queries/${queryName}.sql" so it returns IDENTICAL rows in IDENTICAL ORDER and is at least 2x faster.`,
+        `Allowed files: "src/queries/${queryName}.sql" and optionally exactly one file under "migrations/" containing only CREATE INDEX statements (never "IF NOT EXISTS").`,
+        `Rules:`,
+        `1) Never prefix table names with a database name (no qn_sales.); use unqualified tables only.`,
+        `2) ORDER BY must be deterministic; if you change it, end with a unique tie-breaker column.`,
+        `3) Select the same result columns in the same order as the current query.`,
+        `4) Do not run migrations, do not run any SQL/tests, and stop immediately after making the edits.`,
+        `5) Prefer composite indexes and grouped JOINs or window functions over correlated subqueries.`,
+        `Current SQL:`,
         `${sqlCurrentStripped};`,
-        ``,
-        `Output requirements:`,
-        `1) Modify only the allowed files.`,
-        `2) Ensure the rewritten query is deterministic and should keep identical ordering.`,
-        ...(extraPrompt ? [``, `Retry context from Prover (must address):`, stripSchemaPrefixes(extraPrompt)] : []),
+        `Doctor summary (<=8 lines; no raw EXPLAIN JSON): runId=${diagnosisRunId}`,
+        diagnosisSummary,
+        ...(extraPrompt ? [``, `Retry context (must address):`, stripSchemaPrefixes(extraPrompt)] : []),
       ].join('\n');
 
       // Run tirion headlessly inside the new worktree.
@@ -332,9 +323,16 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
 
       // Use execFileSync via Node so we don't rely on ctx.exec sandbox path semantics.
       // eslint-disable-next-line no-undef
+      // Add a 6-minute timeout: if it stalls, kill it, log, and return a tooling failure.
+      execOpts.timeout = 6 * 60 * 1000;
       try {
         execFileSync(TIRION, tirionArgs, execOpts);
       } catch (e) {
+        const code = e?.code;
+        if (code === 'ETIMEDOUT') {
+          console.log('tirion timeout');
+          return { status: 'failed', step: 'tooling_failure', error: 'tirion timeout' };
+        }
         // If tirion fails, rethrow with captured stderr when available.
         const stderr = e?.stderr?.toString?.() ?? '';
         throw new Error(`tirion --prompt failed: ${e.message}${stderr ? `\n${stderr}` : ''}`);

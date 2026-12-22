@@ -325,8 +325,12 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
       // eslint-disable-next-line no-undef
       // Add a 6-minute timeout: if it stalls, kill it, log, and return a tooling failure.
       execOpts.timeout = 6 * 60 * 1000;
+      let tirionExitCode = 0;
+      let tirionStdout = '';
+
       try {
-        execFileSync(TIRION, tirionArgs, execOpts);
+        tirionStdout = execFileSync(TIRION, tirionArgs, execOpts);
+        tirionExitCode = 0;
       } catch (e) {
         const code = e?.code;
         if (code === 'ETIMEDOUT') {
@@ -376,6 +380,54 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         .filter(Boolean);
 
       const finalMigrationFiles = finalChanged.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql'));
+
+      // If Tirion produced no net changes vs main, treat as a retryable tooling failure.
+      const diffNameOutMain = execFileSync(
+        GIT,
+        ['-C', repoRootAbs, 'diff', '--name-only', `main...${branchName}`],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      const changedVsMain = diffNameOutMain
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (changedVsMain.length === 0) {
+        const redactPotentialSecrets = (text) =>
+          String(text ?? '')
+            // Common secret-ish patterns; keep conservative.
+            .replace(/\b(token|secret|password|api[_-]?key)\b\s*[:=]\s*[^\s]+/gi, '$1=[REDACTED]');
+
+        const lastLines = String(tirionStdout ?? '')
+          .split(/\r?\n/)
+          .slice(-15)
+          .join('\n');
+
+        console.log(`TOOLING FAILURE no diff tirionExitCode=${tirionExitCode}\n${redactPotentialSecrets(lastLines)}`);
+
+        try {
+          execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'remove', '--force', worktreePath], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'ignore', 'ignore'],
+          });
+        } catch {
+          // ignore
+        }
+
+        try {
+          execFileSync(GIT, ['-C', repoRootAbs, 'branch', '-D', branchName], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'ignore', 'ignore'],
+          });
+        } catch {
+          // ignore
+        }
+
+        return { status: 'failed', step: 'tooling_failure', error: 'TOOLING FAILURE no diff' };
+      }
 
       // Stage and commit.
       execFileSync(GIT, ['-C', worktreePath, 'add', 'src/queries/' + `${queryName}.sql`], {

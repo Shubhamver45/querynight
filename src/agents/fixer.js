@@ -381,21 +381,33 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
 
       const finalMigrationFiles = finalChanged.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql'));
 
-      // If Tirion produced no net changes vs main, treat as a retryable tooling failure.
-      const diffNameOutMain = execFileSync(
+      // If Tirion produced no net changes, treat as a retryable tooling failure.
+      // Declare “no diff” only when BOTH:
+      //  1) worktree has no uncommitted changes (ignoring .tirion-session), and
+      //  2) the branch has no commits ahead of main.
+      const worktreeStatusPorcelain = execFileSync(GIT, ['-C', worktreePath, 'status', '--porcelain'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const worktreeStatusLines = String(worktreeStatusPorcelain ?? '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .filter((line) => !line.includes('.tirion-session'));
+      const worktreeClean = worktreeStatusLines.length === 0;
+
+      const aheadCountRaw = execFileSync(
         GIT,
-        ['-C', repoRootAbs, 'diff', '--name-only', `main...${branchName}`],
+        ['-C', repoRootAbs, 'rev-list', '--count', `main..${branchName}`],
         {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore'],
         },
       );
-      const changedVsMain = diffNameOutMain
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const aheadCount = Number(String(aheadCountRaw ?? '').trim());
+      const branchNoCommitsAheadOfMain = !Number.isFinite(aheadCount) ? false : aheadCount === 0;
 
-      if (changedVsMain.length === 0) {
+      if (worktreeClean && branchNoCommitsAheadOfMain) {
         const redactPotentialSecrets = (text) =>
           String(text ?? '')
             // Common secret-ish patterns; keep conservative.
@@ -406,7 +418,9 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
           .slice(-15)
           .join('\n');
 
-        console.log(`TOOLING FAILURE no diff tirionExitCode=${tirionExitCode}\n${redactPotentialSecrets(lastLines)}`);
+        console.log(
+          `TOOLING FAILURE no diff tirionExitCode=${tirionExitCode}\n${redactPotentialSecrets(lastLines)}`,
+        );
 
         try {
           execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'remove', '--force', worktreePath], {

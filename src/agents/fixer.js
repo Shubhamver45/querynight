@@ -289,6 +289,7 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
         `3) Select the same result columns in the same order as the current query.`,
         `4) Do not run migrations, do not run any SQL/tests, and stop immediately after making the edits.`,
         `5) Prefer composite indexes and grouped JOINs or window functions over correlated subqueries.`,
+        `6) For slow queries, add exactly one migration file in migrations/ containing CREATE INDEX statements for the join, filter and ORDER BY columns (composite indexes, for example orders(customer_id, status, order_date)), because a rewrite alone rarely reaches 2x.`,
         `Current SQL:`,
         `${sqlCurrentStripped};`,
         `Doctor summary (<=8 lines; no raw EXPLAIN JSON): runId=${diagnosisRunId}`,
@@ -323,8 +324,8 @@ export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
 
       // Use execFileSync via Node so we don't rely on ctx.exec sandbox path semantics.
       // eslint-disable-next-line no-undef
-      // Add a 6-minute timeout: if it stalls, kill it, log, and return a tooling failure.
-      execOpts.timeout = 6 * 60 * 1000;
+      // Add an 8-minute timeout: if it stalls, kill it, log, and return a tooling failure.
+      execOpts.timeout = 8 * 60 * 1000;
       let tirionExitCode = 0;
       let tirionStdout = '';
 

@@ -67,12 +67,27 @@ export function createWatcherAgent({ runId }) {
 
           await appendLog(`${nowIso()} running ${name}`);
 
-          const start = process.hrtime.bigint();
-          const [rows] = await conn.query(sql);
-          const end = process.hrtime.bigint();
+          // Warm-up run (discard result) to reduce first-run variance.
+          await conn.query(sql);
 
-          const timeMs = hrtimeMs(start, end);
-          const rowCount = Array.isArray(rows) ? rows.length : 0;
+          // Run 3 times; record the median timing.
+          const timeMsRuns = [];
+          let rowCount;
+          for (let runIdx = 0; runIdx < 3; runIdx++) {
+            const start = process.hrtime.bigint();
+            const [rows] = await conn.query(sql);
+            const end = process.hrtime.bigint();
+
+            const t = hrtimeMs(start, end);
+            timeMsRuns.push(t);
+            if (runIdx === 0) {
+              rowCount = Array.isArray(rows) ? rows.length : 0;
+            }
+          }
+
+          timeMsRuns.sort((a, b) => a - b);
+          const medianTimeMs = timeMsRuns[1];
+          const timeMs = medianTimeMs;
 
           const slow = name.startsWith('slow_') && timeMs > 150;
 

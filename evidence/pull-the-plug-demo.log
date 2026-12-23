@@ -1,0 +1,29 @@
+2026-12-23T06:00:04.002Z START runId=night-2026-12-23T06-00-03-988Z once=false
+2026-12-23T06:00:04.014Z CYCLE cycle-1 begin
+2026-12-23T06:00:04.014Z STEP watcher start
+2026-12-23T06:00:16.465Z STEP watcher done slowQueries=3
+2026-12-23T06:00:16.466Z QUERY fast_01_top_products_by_revenue time_ms=42 row_count=10
+2026-12-23T06:00:16.466Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=121 row_count=3
+2026-12-23T06:00:16.466Z QUERY fast_03_customer_order_counts_and_revenue time_ms=122 row_count=20
+2026-12-23T06:00:16.466Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=536 row_count=5000
+2026-12-23T06:00:16.466Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=954 row_count=500
+2026-12-23T06:00:16.466Z QUERY slow_03_leading_wildcard_product_match time_ms=1118 row_count=200
+2026-12-23T06:00:16.467Z STEP doctor start
+2026-12-23T06:00:16.591Z STEP doctor done
+2026-12-23T06:00:16.592Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T06:01:40.846Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t06-00-16-607z
+2026-12-23T06:01:40.846Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T06:01:47.654Z STEP prover done pass=false speedup=1.17x
+2026-12-23T06:01:47.690Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t06-00-16-607z
+2026-12-23T06:01:47.714Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T06:03:01.728Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t06-01-47-732z
+2026-12-23T06:03:01.728Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T06:03:07.802Z STEP prover done pass=false speedup=1.17x
+2026-12-23T06:03:07.839Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t06-01-47-732z
+2026-12-23T06:03:07.872Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T06:03:07.872Z STEP fixer start attempt=1 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-23T06:07:25.418Z STEP fixer done attempt=1 query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-23t06-03-07-886z
+2026-12-23T06:07:25.420Z STEP prover start attempt=1 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-23T06:07:34.508Z STEP prover done pass=false speedup=0.82x
+2026-12-23T06:07:34.542Z CLEANUP git branch delete query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-23t06-03-07-886z
+2026-12-23T06:07:34.567Z STEP fixer start attempt=2 query=slow_02_function_on_order_date_with_expensive_math

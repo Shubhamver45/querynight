@@ -12,7 +12,8 @@
     "prove": "node src/prove.js",
     "fixprove": "node src/fixprove.js",
     "pr": "node src/pr.js",
-    "night": "node src/night.js"
+    "night": "node src/night.js",
+    "report": "node src/report.js"
   },
   "keywords": [
     "mysql",

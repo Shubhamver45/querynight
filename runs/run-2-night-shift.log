@@ -1,0 +1,1049 @@
+2026-12-22T12:20:31.178Z START runId=night-2026-12-22T12-20-31-147Z once=false
+2026-12-22T12:20:31.202Z CYCLE cycle-1 begin
+2026-12-22T12:20:31.204Z STEP watcher start
+2026-12-22T12:20:39.985Z STEP watcher done slowQueries=3
+2026-12-22T12:20:39.986Z QUERY fast_01_top_products_by_revenue time_ms=25 row_count=10
+2026-12-22T12:20:39.986Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=80 row_count=3
+2026-12-22T12:20:39.986Z QUERY fast_03_customer_order_counts_and_revenue time_ms=86 row_count=20
+2026-12-22T12:20:39.986Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=317 row_count=5000
+2026-12-22T12:20:39.987Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=600 row_count=500
+2026-12-22T12:20:39.987Z QUERY slow_03_leading_wildcard_product_match time_ms=760 row_count=200
+2026-12-22T12:20:39.987Z STEP doctor start
+2026-12-22T12:20:40.124Z STEP doctor done
+2026-12-22T12:20:40.125Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T12:23:30.036Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=undefined
+2026-12-22T12:23:30.037Z STEP fixer missing branch attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T12:23:30.037Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T12:24:40.850Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t12-23-30-048z
+2026-12-22T12:24:40.851Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T12:24:46.440Z STEP prover done pass=false speedup=1.16x
+2026-12-22T12:24:46.477Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t12-23-30-048z
+2026-12-22T12:24:46.511Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T12:24:46.511Z STEP fixer start attempt=1 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-22T12:25:47.173Z STEP fixer done attempt=1 query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-22t12-24-46-523z
+2026-12-22T12:25:47.175Z STEP prover start attempt=1 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-22T12:26:41.408Z STEP prover done pass=false speedup=1.34x
+2026-12-22T12:26:41.482Z CLEANUP git branch delete query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-22t12-24-46-523z
+2026-12-22T12:26:41.528Z STEP fixer start attempt=2 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-22T12:28:53.387Z STEP fixer done attempt=2 query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-22t12-26-41-581z
+2026-12-22T12:28:53.388Z STEP prover start attempt=2 query=slow_02_function_on_order_date_with_expensive_math
+2026-12-22T12:29:46.700Z STEP prover done pass=false speedup=0.94x
+2026-12-22T12:29:46.778Z CLEANUP git branch delete query=slow_02_function_on_order_date_with_expensive_math branch=fixer/slow_02_function_on_order_date_with_expensive_math-2026-12-22t12-26-41-581z
+2026-12-22T12:29:46.831Z QUERY given_up query=slow_02_function_on_order_date_with_expensive_math
+2026-12-22T12:29:46.833Z STEP fixer start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T12:30:30.731Z STEP fixer done attempt=1 query=slow_03_leading_wildcard_product_match branch=fixer/slow_03_leading_wildcard_product_match-2026-12-22t12-29-46-855z
+2026-12-22T12:30:30.732Z STEP prover start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T12:31:41.763Z STEP prover done pass=true speedup=2.01x
+2026-12-22T12:31:41.791Z STEP pr start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T12:31:44.353Z PR reuse (prefix hit) query=slow_03_leading_wildcard_product_match prNumber=3
+2026-12-22T12:32:44.879Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.30x ok
+2026-12-22T12:32:44.902Z CYCLE cycle-1 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=0 unfinished=0
+2026-12-22T12:32:44.910Z CYCLE cycle-1 complete wait 20 minutes
+2026-12-22T12:37:44.984Z HEARTBEAT cycle=cycle-1 waitedMinutes=5
+2026-12-22T12:42:45.066Z HEARTBEAT cycle=cycle-1 waitedMinutes=10
+2026-12-22T12:47:45.103Z HEARTBEAT cycle=cycle-1 waitedMinutes=15
+2026-12-22T12:52:45.133Z HEARTBEAT cycle=cycle-1 waitedMinutes=20
+2026-12-22T12:52:45.221Z CYCLE cycle-2 begin
+2026-12-22T12:52:45.609Z SEED cycle-2: appending orders=500 order_items=1518 payments=500 startingAtOrderId=42001
+2026-12-22T12:52:45.962Z STEP watcher start
+2026-12-22T12:52:54.297Z STEP watcher done slowQueries=3
+2026-12-22T12:52:54.299Z QUERY fast_01_top_products_by_revenue time_ms=24 row_count=10
+2026-12-22T12:52:54.299Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=83 row_count=3
+2026-12-22T12:52:54.299Z QUERY fast_03_customer_order_counts_and_revenue time_ms=85 row_count=20
+2026-12-22T12:52:54.299Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=325 row_count=5000
+2026-12-22T12:52:54.300Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=606 row_count=500
+2026-12-22T12:52:54.300Z QUERY slow_03_leading_wildcard_product_match time_ms=758 row_count=200
+2026-12-22T12:52:54.300Z STEP doctor start
+2026-12-22T12:52:54.419Z STEP doctor done
+2026-12-22T12:52:54.421Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T12:52:54.422Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T12:52:54.422Z SKIP query=slow_03_leading_wildcard_product_match passed=true (prior cycle)
+2026-12-22T12:53:01.115Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.19x ok
+2026-12-22T12:53:01.127Z CYCLE cycle-2 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T12:53:01.137Z CYCLE cycle-2 complete wait 20 minutes
+2026-12-22T12:58:01.173Z HEARTBEAT cycle=cycle-2 waitedMinutes=5
+2026-12-22T13:03:01.233Z HEARTBEAT cycle=cycle-2 waitedMinutes=10
+2026-12-22T13:08:01.273Z HEARTBEAT cycle=cycle-2 waitedMinutes=15
+2026-12-22T13:13:01.326Z HEARTBEAT cycle=cycle-2 waitedMinutes=20
+2026-12-22T13:13:01.404Z CYCLE cycle-3 begin
+2026-12-22T13:13:01.690Z SEED cycle-3: appending orders=500 order_items=1486 payments=500 startingAtOrderId=42501
+2026-12-22T13:13:02.110Z STEP watcher start
+2026-12-22T13:13:10.043Z STEP watcher done slowQueries=3
+2026-12-22T13:13:10.045Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T13:13:10.045Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=82 row_count=3
+2026-12-22T13:13:10.046Z QUERY fast_03_customer_order_counts_and_revenue time_ms=86 row_count=20
+2026-12-22T13:13:10.046Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=321 row_count=5000
+2026-12-22T13:13:10.046Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=611 row_count=500
+2026-12-22T13:13:10.047Z QUERY slow_03_leading_wildcard_product_match time_ms=778 row_count=200
+2026-12-22T13:13:10.047Z STEP doctor start
+2026-12-22T13:13:10.155Z STEP doctor done
+2026-12-22T13:13:10.156Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T13:13:10.156Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T13:13:10.156Z SKIP query=slow_03_leading_wildcard_product_match passed=true (prior cycle)
+2026-12-22T13:13:17.110Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.27x ok
+2026-12-22T13:13:17.120Z CYCLE cycle-3 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T13:13:17.133Z CYCLE cycle-3 complete wait 20 minutes
+2026-12-22T13:18:17.164Z HEARTBEAT cycle=cycle-3 waitedMinutes=5
+2026-12-22T13:23:17.214Z HEARTBEAT cycle=cycle-3 waitedMinutes=10
+2026-12-22T13:28:17.247Z HEARTBEAT cycle=cycle-3 waitedMinutes=15
+2026-12-22T13:33:17.287Z HEARTBEAT cycle=cycle-3 waitedMinutes=20
+2026-12-22T13:33:17.358Z CYCLE cycle-4 begin
+2026-12-22T13:33:17.712Z SEED cycle-4: appending orders=500 order_items=1461 payments=500 startingAtOrderId=43001
+2026-12-22T13:33:18.015Z STEP watcher start
+2026-12-22T13:33:26.043Z STEP watcher done slowQueries=3
+2026-12-22T13:33:26.044Z QUERY fast_01_top_products_by_revenue time_ms=25 row_count=10
+2026-12-22T13:33:26.044Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=83 row_count=3
+2026-12-22T13:33:26.044Z QUERY fast_03_customer_order_counts_and_revenue time_ms=85 row_count=20
+2026-12-22T13:33:26.045Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=343 row_count=5000
+2026-12-22T13:33:26.045Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=605 row_count=500
+2026-12-22T13:33:26.045Z QUERY slow_03_leading_wildcard_product_match time_ms=766 row_count=200
+2026-12-22T13:33:26.045Z STEP doctor start
+2026-12-22T13:33:26.143Z STEP doctor done
+2026-12-22T13:33:26.144Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T13:33:26.144Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T13:33:26.145Z SKIP query=slow_03_leading_wildcard_product_match passed=true (prior cycle)
+2026-12-22T13:33:33.047Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.04x ok
+2026-12-22T13:33:33.062Z CYCLE cycle-4 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T13:33:33.070Z CYCLE cycle-4 complete wait 20 minutes
+2026-12-22T13:38:33.093Z HEARTBEAT cycle=cycle-4 waitedMinutes=5
+2026-12-22T13:43:33.122Z HEARTBEAT cycle=cycle-4 waitedMinutes=10
+2026-12-22T13:48:33.157Z HEARTBEAT cycle=cycle-4 waitedMinutes=15
+2026-12-22T13:53:33.188Z HEARTBEAT cycle=cycle-4 waitedMinutes=20
+2026-12-22T13:53:33.241Z CYCLE cycle-5 begin
+2026-12-22T13:53:33.523Z SEED cycle-5: appending orders=500 order_items=1469 payments=500 startingAtOrderId=43501
+2026-12-22T13:53:33.882Z STEP watcher start
+2026-12-22T13:53:51.963Z STEP watcher done slowQueries=3
+2026-12-22T13:53:51.965Z QUERY fast_01_top_products_by_revenue time_ms=43 row_count=10
+2026-12-22T13:53:51.965Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=120 row_count=3
+2026-12-22T13:53:51.965Z QUERY fast_03_customer_order_counts_and_revenue time_ms=127 row_count=20
+2026-12-22T13:53:51.966Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=523 row_count=5000
+2026-12-22T13:53:51.966Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=1526 row_count=500
+2026-12-22T13:53:51.966Z QUERY slow_03_leading_wildcard_product_match time_ms=1963 row_count=200
+2026-12-22T13:53:51.966Z STEP doctor start
+2026-12-22T13:53:52.138Z STEP doctor done
+2026-12-22T13:53:52.160Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-5 reason=given_up_retry_every_5th
+2026-12-22T13:53:52.160Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T13:55:10.643Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t13-53-52-175z
+2026-12-22T13:55:10.643Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T13:55:16.275Z STEP prover done pass=false speedup=1.24x
+2026-12-22T13:55:16.311Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t13-53-52-175z
+2026-12-22T13:55:16.337Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T13:57:28.692Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t13-55-16-354z
+2026-12-22T13:57:28.693Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T13:57:35.448Z STEP prover done pass=false speedup=1.72x
+2026-12-22T13:57:35.504Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t13-55-16-354z
+2026-12-22T13:57:35.540Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T13:57:35.540Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T13:57:35.541Z SKIP query=slow_03_leading_wildcard_product_match passed=true (prior cycle)
+2026-12-22T13:57:44.472Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=1.84x degraded
+2026-12-22T13:57:44.493Z REPAIR QUEUED query=slow_03_leading_wildcard_product_match cycle=cycle-6 reason=regression_degraded
+2026-12-22T13:57:44.493Z CYCLE cycle-5 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T13:57:44.504Z CYCLE cycle-5 complete wait 20 minutes
+2026-12-22T14:02:44.533Z HEARTBEAT cycle=cycle-5 waitedMinutes=5
+2026-12-22T14:07:44.561Z HEARTBEAT cycle=cycle-5 waitedMinutes=10
+2026-12-22T14:12:44.594Z HEARTBEAT cycle=cycle-5 waitedMinutes=15
+2026-12-22T14:17:44.643Z HEARTBEAT cycle=cycle-5 waitedMinutes=20
+2026-12-22T14:17:44.744Z CYCLE cycle-6 begin
+2026-12-22T14:17:45.042Z SEED cycle-6: appending orders=500 order_items=1485 payments=500 startingAtOrderId=44001
+2026-12-22T14:17:45.330Z STEP watcher start
+2026-12-22T14:17:58.414Z STEP watcher done slowQueries=3
+2026-12-22T14:17:58.419Z QUERY fast_01_top_products_by_revenue time_ms=37 row_count=10
+2026-12-22T14:17:58.420Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=130 row_count=3
+2026-12-22T14:17:58.420Z QUERY fast_03_customer_order_counts_and_revenue time_ms=157 row_count=20
+2026-12-22T14:17:58.420Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=572 row_count=5000
+2026-12-22T14:17:58.421Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=1008 row_count=500
+2026-12-22T14:17:58.421Z QUERY slow_03_leading_wildcard_product_match time_ms=1251 row_count=200
+2026-12-22T14:17:58.421Z STEP doctor start
+2026-12-22T14:17:58.533Z STEP doctor done
+2026-12-22T14:17:58.534Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T14:17:58.534Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T14:17:58.534Z STEP fixer start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:20:01.934Z STEP fixer done attempt=1 query=slow_03_leading_wildcard_product_match branch=fixer/slow_03_leading_wildcard_product_match-2026-12-22t14-17-58-550z
+2026-12-22T14:20:01.935Z STEP prover start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:20:11.511Z STEP prover done pass=false speedup=1.95x
+2026-12-22T14:20:11.584Z CLEANUP git branch delete query=slow_03_leading_wildcard_product_match branch=fixer/slow_03_leading_wildcard_product_match-2026-12-22t14-17-58-550z
+2026-12-22T14:20:11.615Z STEP fixer start attempt=2 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:21:15.507Z STEP fixer done attempt=2 query=slow_03_leading_wildcard_product_match branch=fixer/slow_03_leading_wildcard_product_match-2026-12-22t14-20-11-632z
+2026-12-22T14:21:15.510Z STEP prover start attempt=2 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:21:26.025Z STEP prover done pass=true speedup=2.11x
+2026-12-22T14:21:26.048Z STEP pr start attempt=2 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:21:27.250Z PR reuse (prefix hit) query=slow_03_leading_wildcard_product_match prNumber=3
+2026-12-22T14:21:36.827Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=1.94x degraded
+2026-12-22T14:21:36.852Z REPAIR QUEUED query=slow_03_leading_wildcard_product_match cycle=cycle-7 reason=regression_degraded
+2026-12-22T14:21:36.853Z CYCLE cycle-6 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T14:21:36.864Z CYCLE cycle-6 complete wait 20 minutes
+2026-12-22T14:26:36.891Z HEARTBEAT cycle=cycle-6 waitedMinutes=5
+2026-12-22T14:31:36.924Z HEARTBEAT cycle=cycle-6 waitedMinutes=10
+2026-12-22T14:36:36.960Z HEARTBEAT cycle=cycle-6 waitedMinutes=15
+2026-12-22T14:41:36.999Z HEARTBEAT cycle=cycle-6 waitedMinutes=20
+2026-12-22T14:41:37.089Z CYCLE cycle-7 begin
+2026-12-22T14:41:37.361Z SEED cycle-7: appending orders=500 order_items=1525 payments=500 startingAtOrderId=44501
+2026-12-22T14:41:37.656Z STEP watcher start
+2026-12-22T14:41:50.980Z STEP watcher done slowQueries=3
+2026-12-22T14:41:50.980Z QUERY fast_01_top_products_by_revenue time_ms=34 row_count=10
+2026-12-22T14:41:50.981Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=133 row_count=3
+2026-12-22T14:41:50.981Z QUERY fast_03_customer_order_counts_and_revenue time_ms=146 row_count=20
+2026-12-22T14:41:50.981Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=586 row_count=5000
+2026-12-22T14:41:50.981Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=970 row_count=500
+2026-12-22T14:41:50.981Z QUERY slow_03_leading_wildcard_product_match time_ms=1353 row_count=200
+2026-12-22T14:41:50.981Z STEP doctor start
+2026-12-22T14:41:51.085Z STEP doctor done
+2026-12-22T14:41:51.086Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T14:41:51.086Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T14:41:51.086Z STEP fixer start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T14:49:52.007Z TOOLING FAILURE query=slow_03_leading_wildcard_product_match consecutiveToolingFailures=1 delayMs=300000 error=tirion timeout
+2026-12-22T14:50:02.614Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=1.98x degraded
+2026-12-22T14:50:02.634Z REPAIR QUEUED query=slow_03_leading_wildcard_product_match cycle=cycle-8 reason=regression_degraded
+2026-12-22T14:50:02.635Z CYCLE cycle-7 end summary slowQueries=3 passed=1 given_up=2 skipped_prior=3 unfinished=0
+2026-12-22T14:50:02.643Z CYCLE cycle-7 complete wait 20 minutes
+2026-12-22T14:55:02.684Z HEARTBEAT cycle=cycle-7 waitedMinutes=5
+2026-12-22T15:00:02.737Z HEARTBEAT cycle=cycle-7 waitedMinutes=10
+2026-12-22T15:05:02.778Z HEARTBEAT cycle=cycle-7 waitedMinutes=15
+2026-12-22T15:10:02.824Z HEARTBEAT cycle=cycle-7 waitedMinutes=20
+2026-12-22T15:10:02.915Z CYCLE cycle-8 begin
+2026-12-22T15:10:03.176Z SEED cycle-8: appending orders=500 order_items=1450 payments=500 startingAtOrderId=45001
+2026-12-22T15:10:03.507Z STEP watcher start
+2026-12-22T15:10:12.148Z STEP watcher done slowQueries=3
+2026-12-22T15:10:12.154Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T15:10:12.154Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=87 row_count=3
+2026-12-22T15:10:12.154Z QUERY fast_03_customer_order_counts_and_revenue time_ms=94 row_count=20
+2026-12-22T15:10:12.154Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=339 row_count=5000
+2026-12-22T15:10:12.155Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=634 row_count=500
+2026-12-22T15:10:12.155Z QUERY slow_03_leading_wildcard_product_match time_ms=827 row_count=200
+2026-12-22T15:10:12.156Z STEP doctor start
+2026-12-22T15:10:12.247Z STEP doctor done
+2026-12-22T15:10:12.249Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T15:10:12.249Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T15:10:12.249Z STEP fixer start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T15:11:49.959Z STEP fixer done attempt=1 query=slow_03_leading_wildcard_product_match branch=undefined
+2026-12-22T15:11:49.960Z STEP fixer missing branch attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-22T15:11:49.961Z STEP fixer start attempt=2 query=slow_03_leading_wildcard_product_match
+2026-12-22T15:13:26.804Z STEP fixer done attempt=2 query=slow_03_leading_wildcard_product_match branch=undefined
+2026-12-22T15:13:26.807Z STEP fixer missing branch attempt=2 query=slow_03_leading_wildcard_product_match
+2026-12-22T15:13:33.818Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.21x ok
+2026-12-22T15:13:33.830Z CYCLE cycle-8 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T15:13:33.840Z CYCLE cycle-8 complete wait 20 minutes
+2026-12-22T15:18:33.872Z HEARTBEAT cycle=cycle-8 waitedMinutes=5
+2026-12-22T15:23:33.907Z HEARTBEAT cycle=cycle-8 waitedMinutes=10
+2026-12-22T15:28:33.942Z HEARTBEAT cycle=cycle-8 waitedMinutes=15
+2026-12-22T15:33:33.972Z HEARTBEAT cycle=cycle-8 waitedMinutes=20
+2026-12-22T15:33:34.009Z CYCLE cycle-9 begin
+2026-12-22T15:33:34.207Z SEED cycle-9: appending orders=500 order_items=1479 payments=500 startingAtOrderId=45501
+2026-12-22T15:33:34.424Z STEP watcher start
+2026-12-22T15:33:43.009Z STEP watcher done slowQueries=3
+2026-12-22T15:33:43.011Z QUERY fast_01_top_products_by_revenue time_ms=33 row_count=10
+2026-12-22T15:33:43.012Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=87 row_count=3
+2026-12-22T15:33:43.012Z QUERY fast_03_customer_order_counts_and_revenue time_ms=91 row_count=20
+2026-12-22T15:33:43.013Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=345 row_count=5000
+2026-12-22T15:33:43.013Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=651 row_count=500
+2026-12-22T15:33:43.013Z QUERY slow_03_leading_wildcard_product_match time_ms=834 row_count=200
+2026-12-22T15:33:43.013Z STEP doctor start
+2026-12-22T15:33:43.105Z STEP doctor done
+2026-12-22T15:33:43.106Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T15:33:43.106Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T15:33:43.106Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T15:33:49.964Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.13x ok
+2026-12-22T15:33:49.976Z CYCLE cycle-9 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T15:33:49.985Z CYCLE cycle-9 complete wait 20 minutes
+2026-12-22T15:38:50.033Z HEARTBEAT cycle=cycle-9 waitedMinutes=5
+2026-12-22T15:43:50.059Z HEARTBEAT cycle=cycle-9 waitedMinutes=10
+2026-12-22T15:48:50.107Z HEARTBEAT cycle=cycle-9 waitedMinutes=15
+2026-12-22T15:53:50.275Z HEARTBEAT cycle=cycle-9 waitedMinutes=20
+2026-12-22T15:53:51.265Z CYCLE cycle-10 begin
+2026-12-22T15:53:53.261Z SEED cycle-10: appending orders=500 order_items=1481 payments=500 startingAtOrderId=46001
+2026-12-22T15:53:54.265Z STEP watcher start
+2026-12-22T15:54:04.690Z STEP watcher done slowQueries=3
+2026-12-22T15:54:04.714Z QUERY fast_01_top_products_by_revenue time_ms=34 row_count=10
+2026-12-22T15:54:04.714Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=91 row_count=3
+2026-12-22T15:54:04.714Z QUERY fast_03_customer_order_counts_and_revenue time_ms=92 row_count=20
+2026-12-22T15:54:04.714Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=376 row_count=5000
+2026-12-22T15:54:04.714Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=795 row_count=500
+2026-12-22T15:54:04.714Z QUERY slow_03_leading_wildcard_product_match time_ms=1024 row_count=200
+2026-12-22T15:54:04.714Z STEP doctor start
+2026-12-22T15:54:05.438Z STEP doctor done
+2026-12-22T15:54:05.493Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-10 reason=given_up_retry_every_5th
+2026-12-22T15:54:05.496Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T16:02:07.557Z TOOLING FAILURE query=slow_01_correlated_customer_latest_completed_order consecutiveToolingFailures=1 delayMs=300000 error=tirion timeout
+2026-12-22T16:02:07.565Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T16:02:07.565Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T16:02:15.052Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.23x ok
+2026-12-22T16:02:15.062Z CYCLE cycle-10 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T16:02:15.071Z CYCLE cycle-10 complete wait 20 minutes
+2026-12-22T16:07:15.105Z HEARTBEAT cycle=cycle-10 waitedMinutes=5
+2026-12-22T16:12:15.168Z HEARTBEAT cycle=cycle-10 waitedMinutes=10
+2026-12-22T16:17:15.208Z HEARTBEAT cycle=cycle-10 waitedMinutes=15
+2026-12-22T16:22:15.242Z HEARTBEAT cycle=cycle-10 waitedMinutes=20
+2026-12-22T16:22:15.272Z CYCLE cycle-11 begin
+2026-12-22T16:22:15.448Z SEED cycle-11: appending orders=500 order_items=1499 payments=500 startingAtOrderId=46501
+2026-12-22T16:22:15.629Z STEP watcher start
+2026-12-22T16:22:24.049Z STEP watcher done slowQueries=3
+2026-12-22T16:22:24.050Z QUERY fast_01_top_products_by_revenue time_ms=27 row_count=10
+2026-12-22T16:22:24.050Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=91 row_count=3
+2026-12-22T16:22:24.050Z QUERY fast_03_customer_order_counts_and_revenue time_ms=94 row_count=20
+2026-12-22T16:22:24.050Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=353 row_count=5000
+2026-12-22T16:22:24.050Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=613 row_count=500
+2026-12-22T16:22:24.051Z QUERY slow_03_leading_wildcard_product_match time_ms=856 row_count=200
+2026-12-22T16:22:24.051Z STEP doctor start
+2026-12-22T16:22:24.115Z STEP doctor done
+2026-12-22T16:22:24.116Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T16:22:24.116Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T16:22:24.116Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T16:22:30.969Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.24x ok
+2026-12-22T16:22:30.980Z CYCLE cycle-11 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T16:22:30.990Z CYCLE cycle-11 complete wait 20 minutes
+2026-12-22T16:27:31.014Z HEARTBEAT cycle=cycle-11 waitedMinutes=5
+2026-12-22T16:32:31.045Z HEARTBEAT cycle=cycle-11 waitedMinutes=10
+2026-12-22T16:37:31.073Z HEARTBEAT cycle=cycle-11 waitedMinutes=15
+2026-12-22T16:42:31.105Z HEARTBEAT cycle=cycle-11 waitedMinutes=20
+2026-12-22T16:42:31.143Z CYCLE cycle-12 begin
+2026-12-22T16:42:31.307Z SEED cycle-12: appending orders=500 order_items=1476 payments=500 startingAtOrderId=47001
+2026-12-22T16:42:31.433Z STEP watcher start
+2026-12-22T16:42:39.955Z STEP watcher done slowQueries=3
+2026-12-22T16:42:39.957Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T16:42:39.957Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=90 row_count=3
+2026-12-22T16:42:39.957Z QUERY fast_03_customer_order_counts_and_revenue time_ms=105 row_count=20
+2026-12-22T16:42:39.958Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=358 row_count=5000
+2026-12-22T16:42:39.958Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=639 row_count=500
+2026-12-22T16:42:39.958Z QUERY slow_03_leading_wildcard_product_match time_ms=853 row_count=200
+2026-12-22T16:42:39.958Z STEP doctor start
+2026-12-22T16:42:40.035Z STEP doctor done
+2026-12-22T16:42:40.036Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T16:42:40.036Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T16:42:40.036Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T16:42:46.821Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.27x ok
+2026-12-22T16:42:46.831Z CYCLE cycle-12 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T16:42:46.842Z CYCLE cycle-12 complete wait 20 minutes
+2026-12-22T16:47:46.864Z HEARTBEAT cycle=cycle-12 waitedMinutes=5
+2026-12-22T16:52:46.913Z HEARTBEAT cycle=cycle-12 waitedMinutes=10
+2026-12-22T16:57:46.948Z HEARTBEAT cycle=cycle-12 waitedMinutes=15
+2026-12-22T17:02:46.980Z HEARTBEAT cycle=cycle-12 waitedMinutes=20
+2026-12-22T17:02:47.013Z CYCLE cycle-13 begin
+2026-12-22T17:02:47.200Z SEED cycle-13: appending orders=500 order_items=1513 payments=500 startingAtOrderId=47501
+2026-12-22T17:02:47.323Z STEP watcher start
+2026-12-22T17:02:55.827Z STEP watcher done slowQueries=3
+2026-12-22T17:02:55.828Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T17:02:55.828Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=91 row_count=3
+2026-12-22T17:02:55.829Z QUERY fast_03_customer_order_counts_and_revenue time_ms=96 row_count=20
+2026-12-22T17:02:55.829Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=362 row_count=5000
+2026-12-22T17:02:55.829Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=633 row_count=500
+2026-12-22T17:02:55.829Z QUERY slow_03_leading_wildcard_product_match time_ms=867 row_count=200
+2026-12-22T17:02:55.829Z STEP doctor start
+2026-12-22T17:02:55.897Z STEP doctor done
+2026-12-22T17:02:55.898Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T17:02:55.898Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T17:02:55.898Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T17:03:03.085Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.28x ok
+2026-12-22T17:03:03.097Z CYCLE cycle-13 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T17:03:03.106Z CYCLE cycle-13 complete wait 20 minutes
+2026-12-22T17:08:03.132Z HEARTBEAT cycle=cycle-13 waitedMinutes=5
+2026-12-22T17:13:03.150Z HEARTBEAT cycle=cycle-13 waitedMinutes=10
+2026-12-22T17:18:03.179Z HEARTBEAT cycle=cycle-13 waitedMinutes=15
+2026-12-22T17:23:03.211Z HEARTBEAT cycle=cycle-13 waitedMinutes=20
+2026-12-22T17:23:03.237Z CYCLE cycle-14 begin
+2026-12-22T17:23:03.403Z SEED cycle-14: appending orders=500 order_items=1506 payments=500 startingAtOrderId=48001
+2026-12-22T17:23:03.563Z STEP watcher start
+2026-12-22T17:23:12.058Z STEP watcher done slowQueries=3
+2026-12-22T17:23:12.059Z QUERY fast_01_top_products_by_revenue time_ms=27 row_count=10
+2026-12-22T17:23:12.059Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=91 row_count=3
+2026-12-22T17:23:12.059Z QUERY fast_03_customer_order_counts_and_revenue time_ms=95 row_count=20
+2026-12-22T17:23:12.059Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=377 row_count=5000
+2026-12-22T17:23:12.059Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=635 row_count=500
+2026-12-22T17:23:12.059Z QUERY slow_03_leading_wildcard_product_match time_ms=863 row_count=200
+2026-12-22T17:23:12.060Z STEP doctor start
+2026-12-22T17:23:12.143Z STEP doctor done
+2026-12-22T17:23:12.144Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T17:23:12.145Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T17:23:12.145Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T17:23:18.932Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.13x ok
+2026-12-22T17:23:18.944Z CYCLE cycle-14 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T17:23:18.952Z CYCLE cycle-14 complete wait 20 minutes
+2026-12-22T17:28:18.957Z HEARTBEAT cycle=cycle-14 waitedMinutes=5
+2026-12-22T17:33:18.986Z HEARTBEAT cycle=cycle-14 waitedMinutes=10
+2026-12-22T17:38:19.018Z HEARTBEAT cycle=cycle-14 waitedMinutes=15
+2026-12-22T17:43:19.046Z HEARTBEAT cycle=cycle-14 waitedMinutes=20
+2026-12-22T17:43:19.082Z CYCLE cycle-15 begin
+2026-12-22T17:43:19.208Z SEED cycle-15: appending orders=500 order_items=1517 payments=500 startingAtOrderId=48501
+2026-12-22T17:43:19.320Z STEP watcher start
+2026-12-22T17:43:27.961Z STEP watcher done slowQueries=3
+2026-12-22T17:43:27.961Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T17:43:27.961Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=92 row_count=3
+2026-12-22T17:43:27.962Z QUERY fast_03_customer_order_counts_and_revenue time_ms=97 row_count=20
+2026-12-22T17:43:27.962Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=371 row_count=5000
+2026-12-22T17:43:27.962Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=636 row_count=500
+2026-12-22T17:43:27.962Z QUERY slow_03_leading_wildcard_product_match time_ms=881 row_count=200
+2026-12-22T17:43:27.962Z STEP doctor start
+2026-12-22T17:43:28.035Z STEP doctor done
+2026-12-22T17:43:28.046Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-15 reason=given_up_retry_every_5th
+2026-12-22T17:43:28.046Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T17:44:54.734Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t17-43-28-060z
+2026-12-22T17:44:54.734Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T17:44:59.628Z STEP prover done pass=false speedup=1.49x
+2026-12-22T17:44:59.672Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t17-43-28-060z
+2026-12-22T17:44:59.709Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T17:46:07.550Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t17-44-59-724z
+2026-12-22T17:46:07.551Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T17:46:12.052Z STEP prover done pass=false speedup=1.45x
+2026-12-22T17:46:12.090Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t17-44-59-724z
+2026-12-22T17:46:12.135Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T17:46:12.135Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T17:46:12.135Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T17:46:18.404Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.19x ok
+2026-12-22T17:46:18.412Z CYCLE cycle-15 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T17:46:18.421Z CYCLE cycle-15 complete wait 20 minutes
+2026-12-22T17:51:18.443Z HEARTBEAT cycle=cycle-15 waitedMinutes=5
+2026-12-22T17:56:18.470Z HEARTBEAT cycle=cycle-15 waitedMinutes=10
+2026-12-22T18:01:18.496Z HEARTBEAT cycle=cycle-15 waitedMinutes=15
+2026-12-22T18:06:18.531Z HEARTBEAT cycle=cycle-15 waitedMinutes=20
+2026-12-22T18:06:18.566Z CYCLE cycle-16 begin
+2026-12-22T18:06:18.668Z SEED cycle-16: appending orders=500 order_items=1523 payments=500 startingAtOrderId=49001
+2026-12-22T18:06:18.791Z STEP watcher start
+2026-12-22T18:06:27.413Z STEP watcher done slowQueries=3
+2026-12-22T18:06:27.414Z QUERY fast_01_top_products_by_revenue time_ms=27 row_count=10
+2026-12-22T18:06:27.414Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=95 row_count=3
+2026-12-22T18:06:27.414Z QUERY fast_03_customer_order_counts_and_revenue time_ms=98 row_count=20
+2026-12-22T18:06:27.414Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=366 row_count=5000
+2026-12-22T18:06:27.414Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=640 row_count=500
+2026-12-22T18:06:27.414Z QUERY slow_03_leading_wildcard_product_match time_ms=885 row_count=200
+2026-12-22T18:06:27.415Z STEP doctor start
+2026-12-22T18:06:27.486Z STEP doctor done
+2026-12-22T18:06:27.487Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T18:06:27.487Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T18:06:27.487Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T18:06:33.956Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.18x ok
+2026-12-22T18:06:33.966Z CYCLE cycle-16 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T18:06:33.977Z CYCLE cycle-16 complete wait 20 minutes
+2026-12-22T18:11:34.002Z HEARTBEAT cycle=cycle-16 waitedMinutes=5
+2026-12-22T18:16:34.025Z HEARTBEAT cycle=cycle-16 waitedMinutes=10
+2026-12-22T18:21:34.053Z HEARTBEAT cycle=cycle-16 waitedMinutes=15
+2026-12-22T18:26:34.079Z HEARTBEAT cycle=cycle-16 waitedMinutes=20
+2026-12-22T18:26:34.116Z CYCLE cycle-17 begin
+2026-12-22T18:26:34.241Z SEED cycle-17: appending orders=500 order_items=1500 payments=500 startingAtOrderId=49501
+2026-12-22T18:26:34.347Z STEP watcher start
+2026-12-22T18:26:43.010Z STEP watcher done slowQueries=3
+2026-12-22T18:26:43.011Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T18:26:43.011Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=95 row_count=3
+2026-12-22T18:26:43.011Z QUERY fast_03_customer_order_counts_and_revenue time_ms=100 row_count=20
+2026-12-22T18:26:43.011Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=370 row_count=5000
+2026-12-22T18:26:43.012Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=646 row_count=500
+2026-12-22T18:26:43.012Z QUERY slow_03_leading_wildcard_product_match time_ms=892 row_count=200
+2026-12-22T18:26:43.012Z STEP doctor start
+2026-12-22T18:26:43.075Z STEP doctor done
+2026-12-22T18:26:43.076Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T18:26:43.076Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T18:26:43.076Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T18:26:49.791Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.22x ok
+2026-12-22T18:26:49.805Z CYCLE cycle-17 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T18:26:49.813Z CYCLE cycle-17 complete wait 20 minutes
+2026-12-22T18:31:49.830Z HEARTBEAT cycle=cycle-17 waitedMinutes=5
+2026-12-22T18:36:49.857Z HEARTBEAT cycle=cycle-17 waitedMinutes=10
+2026-12-22T18:41:49.881Z HEARTBEAT cycle=cycle-17 waitedMinutes=15
+2026-12-22T18:46:49.908Z HEARTBEAT cycle=cycle-17 waitedMinutes=20
+2026-12-22T18:46:49.980Z CYCLE cycle-18 begin
+2026-12-22T18:46:50.196Z SEED cycle-18: appending orders=500 order_items=1486 payments=500 startingAtOrderId=50001
+2026-12-22T18:46:50.382Z STEP watcher start
+2026-12-22T18:46:59.450Z STEP watcher done slowQueries=3
+2026-12-22T18:46:59.452Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T18:46:59.452Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=96 row_count=3
+2026-12-22T18:46:59.452Z QUERY fast_03_customer_order_counts_and_revenue time_ms=99 row_count=20
+2026-12-22T18:46:59.453Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=372 row_count=5000
+2026-12-22T18:46:59.453Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=651 row_count=500
+2026-12-22T18:46:59.453Z QUERY slow_03_leading_wildcard_product_match time_ms=910 row_count=200
+2026-12-22T18:46:59.453Z STEP doctor start
+2026-12-22T18:46:59.527Z STEP doctor done
+2026-12-22T18:46:59.528Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T18:46:59.528Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T18:46:59.528Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T18:47:06.970Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.26x ok
+2026-12-22T18:47:06.979Z CYCLE cycle-18 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T18:47:06.989Z CYCLE cycle-18 complete wait 20 minutes
+2026-12-22T18:52:06.989Z HEARTBEAT cycle=cycle-18 waitedMinutes=5
+2026-12-22T18:57:06.993Z HEARTBEAT cycle=cycle-18 waitedMinutes=10
+2026-12-22T19:02:07.022Z HEARTBEAT cycle=cycle-18 waitedMinutes=15
+2026-12-22T19:07:07.047Z HEARTBEAT cycle=cycle-18 waitedMinutes=20
+2026-12-22T19:07:07.080Z CYCLE cycle-19 begin
+2026-12-22T19:07:07.199Z SEED cycle-19: appending orders=500 order_items=1482 payments=500 startingAtOrderId=50501
+2026-12-22T19:07:07.293Z STEP watcher start
+2026-12-22T19:07:16.229Z STEP watcher done slowQueries=3
+2026-12-22T19:07:16.230Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T19:07:16.230Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=97 row_count=3
+2026-12-22T19:07:16.230Z QUERY fast_03_customer_order_counts_and_revenue time_ms=102 row_count=20
+2026-12-22T19:07:16.230Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=376 row_count=5000
+2026-12-22T19:07:16.230Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=662 row_count=500
+2026-12-22T19:07:16.231Z QUERY slow_03_leading_wildcard_product_match time_ms=913 row_count=200
+2026-12-22T19:07:16.231Z STEP doctor start
+2026-12-22T19:07:16.307Z STEP doctor done
+2026-12-22T19:07:16.308Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T19:07:16.308Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T19:07:16.308Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T19:07:23.156Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.23x ok
+2026-12-22T19:07:23.165Z CYCLE cycle-19 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T19:07:23.174Z CYCLE cycle-19 complete wait 20 minutes
+2026-12-22T19:12:23.176Z HEARTBEAT cycle=cycle-19 waitedMinutes=5
+2026-12-22T19:17:23.183Z HEARTBEAT cycle=cycle-19 waitedMinutes=10
+2026-12-22T19:22:23.196Z HEARTBEAT cycle=cycle-19 waitedMinutes=15
+2026-12-22T19:27:23.225Z HEARTBEAT cycle=cycle-19 waitedMinutes=20
+2026-12-22T19:27:23.253Z CYCLE cycle-20 begin
+2026-12-22T19:27:23.382Z SEED cycle-20: appending orders=500 order_items=1476 payments=500 startingAtOrderId=51001
+2026-12-22T19:27:23.487Z STEP watcher start
+2026-12-22T19:27:32.377Z STEP watcher done slowQueries=3
+2026-12-22T19:27:32.377Z QUERY fast_01_top_products_by_revenue time_ms=26 row_count=10
+2026-12-22T19:27:32.378Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=98 row_count=3
+2026-12-22T19:27:32.378Z QUERY fast_03_customer_order_counts_and_revenue time_ms=99 row_count=20
+2026-12-22T19:27:32.378Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=378 row_count=5000
+2026-12-22T19:27:32.378Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=667 row_count=500
+2026-12-22T19:27:32.378Z QUERY slow_03_leading_wildcard_product_match time_ms=919 row_count=200
+2026-12-22T19:27:32.378Z STEP doctor start
+2026-12-22T19:27:32.457Z STEP doctor done
+2026-12-22T19:27:32.465Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-20 reason=given_up_retry_every_5th
+2026-12-22T19:27:32.465Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T19:28:43.779Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t19-27-32-478z
+2026-12-22T19:28:43.779Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T19:28:48.695Z STEP prover done pass=false speedup=1.16x
+2026-12-22T19:28:48.735Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t19-27-32-478z
+2026-12-22T19:28:48.767Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T19:30:37.300Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t19-28-48-781z
+2026-12-22T19:30:37.301Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T19:30:42.315Z STEP prover done pass=false speedup=0.89x
+2026-12-22T19:30:42.348Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t19-28-48-781z
+2026-12-22T19:30:42.392Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T19:30:42.393Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T19:30:42.393Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T19:30:49.240Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.21x ok
+2026-12-22T19:30:49.250Z CYCLE cycle-20 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T19:30:49.260Z CYCLE cycle-20 complete wait 20 minutes
+2026-12-22T19:35:49.280Z HEARTBEAT cycle=cycle-20 waitedMinutes=5
+2026-12-22T19:40:49.307Z HEARTBEAT cycle=cycle-20 waitedMinutes=10
+2026-12-22T19:45:49.336Z HEARTBEAT cycle=cycle-20 waitedMinutes=15
+2026-12-22T19:50:49.368Z HEARTBEAT cycle=cycle-20 waitedMinutes=20
+2026-12-22T19:50:49.418Z CYCLE cycle-21 begin
+2026-12-22T19:50:49.527Z SEED cycle-21: appending orders=500 order_items=1460 payments=500 startingAtOrderId=51501
+2026-12-22T19:50:49.649Z STEP watcher start
+2026-12-22T19:50:58.646Z STEP watcher done slowQueries=3
+2026-12-22T19:50:58.647Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T19:50:58.647Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=101 row_count=3
+2026-12-22T19:50:58.647Z QUERY fast_03_customer_order_counts_and_revenue time_ms=99 row_count=20
+2026-12-22T19:50:58.648Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=383 row_count=5000
+2026-12-22T19:50:58.648Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=672 row_count=500
+2026-12-22T19:50:58.648Z QUERY slow_03_leading_wildcard_product_match time_ms=923 row_count=200
+2026-12-22T19:50:58.648Z STEP doctor start
+2026-12-22T19:50:58.709Z STEP doctor done
+2026-12-22T19:50:58.710Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T19:50:58.710Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T19:50:58.710Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T19:51:05.586Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.16x ok
+2026-12-22T19:51:05.595Z CYCLE cycle-21 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T19:51:05.606Z CYCLE cycle-21 complete wait 20 minutes
+2026-12-22T19:56:05.619Z HEARTBEAT cycle=cycle-21 waitedMinutes=5
+2026-12-22T20:01:05.649Z HEARTBEAT cycle=cycle-21 waitedMinutes=10
+2026-12-22T20:06:05.678Z HEARTBEAT cycle=cycle-21 waitedMinutes=15
+2026-12-22T20:11:05.680Z HEARTBEAT cycle=cycle-21 waitedMinutes=20
+2026-12-22T20:11:05.708Z CYCLE cycle-22 begin
+2026-12-22T20:11:05.821Z SEED cycle-22: appending orders=500 order_items=1521 payments=500 startingAtOrderId=52001
+2026-12-22T20:11:05.922Z STEP watcher start
+2026-12-22T20:11:14.966Z STEP watcher done slowQueries=3
+2026-12-22T20:11:14.966Z QUERY fast_01_top_products_by_revenue time_ms=29 row_count=10
+2026-12-22T20:11:14.967Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=101 row_count=3
+2026-12-22T20:11:14.967Z QUERY fast_03_customer_order_counts_and_revenue time_ms=102 row_count=20
+2026-12-22T20:11:14.967Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=386 row_count=5000
+2026-12-22T20:11:14.967Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=679 row_count=500
+2026-12-22T20:11:14.967Z QUERY slow_03_leading_wildcard_product_match time_ms=934 row_count=200
+2026-12-22T20:11:14.967Z STEP doctor start
+2026-12-22T20:11:15.027Z STEP doctor done
+2026-12-22T20:11:15.027Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T20:11:15.028Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T20:11:15.028Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T20:11:21.910Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.17x ok
+2026-12-22T20:11:21.923Z CYCLE cycle-22 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T20:11:21.931Z CYCLE cycle-22 complete wait 20 minutes
+2026-12-22T20:16:21.952Z HEARTBEAT cycle=cycle-22 waitedMinutes=5
+2026-12-22T20:21:21.980Z HEARTBEAT cycle=cycle-22 waitedMinutes=10
+2026-12-22T20:26:22.001Z HEARTBEAT cycle=cycle-22 waitedMinutes=15
+2026-12-22T20:31:22.033Z HEARTBEAT cycle=cycle-22 waitedMinutes=20
+2026-12-22T20:31:22.072Z CYCLE cycle-23 begin
+2026-12-22T20:31:22.182Z SEED cycle-23: appending orders=500 order_items=1459 payments=500 startingAtOrderId=52501
+2026-12-22T20:31:22.290Z STEP watcher start
+2026-12-22T20:31:31.410Z STEP watcher done slowQueries=3
+2026-12-22T20:31:31.411Z QUERY fast_01_top_products_by_revenue time_ms=27 row_count=10
+2026-12-22T20:31:31.411Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=99 row_count=3
+2026-12-22T20:31:31.411Z QUERY fast_03_customer_order_counts_and_revenue time_ms=102 row_count=20
+2026-12-22T20:31:31.411Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=389 row_count=5000
+2026-12-22T20:31:31.412Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=685 row_count=500
+2026-12-22T20:31:31.412Z QUERY slow_03_leading_wildcard_product_match time_ms=942 row_count=200
+2026-12-22T20:31:31.412Z STEP doctor start
+2026-12-22T20:31:31.468Z STEP doctor done
+2026-12-22T20:31:31.469Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T20:31:31.469Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T20:31:31.469Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T20:31:38.395Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.23x ok
+2026-12-22T20:31:38.403Z CYCLE cycle-23 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T20:31:38.414Z CYCLE cycle-23 complete wait 20 minutes
+2026-12-22T20:36:38.429Z HEARTBEAT cycle=cycle-23 waitedMinutes=5
+2026-12-22T20:41:38.449Z HEARTBEAT cycle=cycle-23 waitedMinutes=10
+2026-12-22T20:46:38.480Z HEARTBEAT cycle=cycle-23 waitedMinutes=15
+2026-12-22T20:51:38.505Z HEARTBEAT cycle=cycle-23 waitedMinutes=20
+2026-12-22T20:51:38.540Z CYCLE cycle-24 begin
+2026-12-22T20:51:38.673Z SEED cycle-24: appending orders=500 order_items=1557 payments=500 startingAtOrderId=53001
+2026-12-22T20:51:38.772Z STEP watcher start
+2026-12-22T20:51:48.008Z STEP watcher done slowQueries=3
+2026-12-22T20:51:48.008Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T20:51:48.009Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=102 row_count=3
+2026-12-22T20:51:48.009Z QUERY fast_03_customer_order_counts_and_revenue time_ms=105 row_count=20
+2026-12-22T20:51:48.009Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=397 row_count=5000
+2026-12-22T20:51:48.009Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=689 row_count=500
+2026-12-22T20:51:48.009Z QUERY slow_03_leading_wildcard_product_match time_ms=953 row_count=200
+2026-12-22T20:51:48.009Z STEP doctor start
+2026-12-22T20:51:48.074Z STEP doctor done
+2026-12-22T20:51:48.074Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T20:51:48.074Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T20:51:48.074Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T20:51:55.309Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.17x ok
+2026-12-22T20:51:55.320Z CYCLE cycle-24 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T20:51:55.332Z CYCLE cycle-24 complete wait 20 minutes
+2026-12-22T20:56:55.325Z HEARTBEAT cycle=cycle-24 waitedMinutes=5
+2026-12-22T21:01:55.353Z HEARTBEAT cycle=cycle-24 waitedMinutes=10
+2026-12-22T21:06:55.368Z HEARTBEAT cycle=cycle-24 waitedMinutes=15
+2026-12-22T21:11:55.366Z HEARTBEAT cycle=cycle-24 waitedMinutes=20
+2026-12-22T21:11:55.397Z CYCLE cycle-25 begin
+2026-12-22T21:11:55.511Z SEED cycle-25: appending orders=500 order_items=1446 payments=500 startingAtOrderId=53501
+2026-12-22T21:11:55.617Z STEP watcher start
+2026-12-22T21:12:05.056Z STEP watcher done slowQueries=3
+2026-12-22T21:12:05.057Z QUERY fast_01_top_products_by_revenue time_ms=27 row_count=10
+2026-12-22T21:12:05.057Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=103 row_count=3
+2026-12-22T21:12:05.057Z QUERY fast_03_customer_order_counts_and_revenue time_ms=104 row_count=20
+2026-12-22T21:12:05.057Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=398 row_count=5000
+2026-12-22T21:12:05.058Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=727 row_count=500
+2026-12-22T21:12:05.058Z QUERY slow_03_leading_wildcard_product_match time_ms=960 row_count=200
+2026-12-22T21:12:05.058Z STEP doctor start
+2026-12-22T21:12:05.121Z STEP doctor done
+2026-12-22T21:12:05.130Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-25 reason=given_up_retry_every_5th
+2026-12-22T21:12:05.130Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T21:14:26.789Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t21-12-05-142z
+2026-12-22T21:14:26.789Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T21:14:31.965Z STEP prover done pass=false speedup=1.11x
+2026-12-22T21:14:32.004Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t21-12-05-142z
+2026-12-22T21:14:32.044Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T21:16:21.624Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t21-14-32-057z
+2026-12-22T21:16:21.625Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T21:16:26.974Z STEP prover done pass=false speedup=1.14x
+2026-12-22T21:16:27.015Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t21-14-32-057z
+2026-12-22T21:16:27.062Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T21:16:27.062Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T21:16:27.062Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T21:16:33.986Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.20x ok
+2026-12-22T21:16:33.996Z CYCLE cycle-25 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T21:16:34.005Z CYCLE cycle-25 complete wait 20 minutes
+2026-12-22T21:21:34.026Z HEARTBEAT cycle=cycle-25 waitedMinutes=5
+2026-12-22T21:26:34.056Z HEARTBEAT cycle=cycle-25 waitedMinutes=10
+2026-12-22T21:31:34.082Z HEARTBEAT cycle=cycle-25 waitedMinutes=15
+2026-12-22T21:36:34.108Z HEARTBEAT cycle=cycle-25 waitedMinutes=20
+2026-12-22T21:36:34.149Z CYCLE cycle-26 begin
+2026-12-22T21:36:34.268Z SEED cycle-26: appending orders=500 order_items=1524 payments=500 startingAtOrderId=54001
+2026-12-22T21:36:34.376Z STEP watcher start
+2026-12-22T21:36:43.925Z STEP watcher done slowQueries=3
+2026-12-22T21:36:43.925Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T21:36:43.926Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=106 row_count=3
+2026-12-22T21:36:43.926Z QUERY fast_03_customer_order_counts_and_revenue time_ms=109 row_count=20
+2026-12-22T21:36:43.926Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=407 row_count=5000
+2026-12-22T21:36:43.926Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=710 row_count=500
+2026-12-22T21:36:43.927Z QUERY slow_03_leading_wildcard_product_match time_ms=974 row_count=200
+2026-12-22T21:36:43.927Z STEP doctor start
+2026-12-22T21:36:43.990Z STEP doctor done
+2026-12-22T21:36:43.990Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T21:36:43.990Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T21:36:43.991Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T21:36:51.340Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.22x ok
+2026-12-22T21:36:51.349Z CYCLE cycle-26 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T21:36:51.360Z CYCLE cycle-26 complete wait 20 minutes
+2026-12-22T21:41:51.360Z HEARTBEAT cycle=cycle-26 waitedMinutes=5
+2026-12-22T21:46:51.360Z HEARTBEAT cycle=cycle-26 waitedMinutes=10
+2026-12-22T21:51:51.380Z HEARTBEAT cycle=cycle-26 waitedMinutes=15
+2026-12-22T21:56:51.393Z HEARTBEAT cycle=cycle-26 waitedMinutes=20
+2026-12-22T21:56:51.421Z CYCLE cycle-27 begin
+2026-12-22T21:56:51.542Z SEED cycle-27: appending orders=500 order_items=1502 payments=500 startingAtOrderId=54501
+2026-12-22T21:56:51.653Z STEP watcher start
+2026-12-22T21:57:01.256Z STEP watcher done slowQueries=3
+2026-12-22T21:57:01.257Z QUERY fast_01_top_products_by_revenue time_ms=28 row_count=10
+2026-12-22T21:57:01.257Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=106 row_count=3
+2026-12-22T21:57:01.257Z QUERY fast_03_customer_order_counts_and_revenue time_ms=106 row_count=20
+2026-12-22T21:57:01.257Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=405 row_count=5000
+2026-12-22T21:57:01.257Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=713 row_count=500
+2026-12-22T21:57:01.258Z QUERY slow_03_leading_wildcard_product_match time_ms=997 row_count=200
+2026-12-22T21:57:01.258Z STEP doctor start
+2026-12-22T21:57:01.330Z STEP doctor done
+2026-12-22T21:57:01.331Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T21:57:01.331Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T21:57:01.331Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T21:57:08.469Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.23x ok
+2026-12-22T21:57:08.484Z CYCLE cycle-27 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T21:57:08.496Z CYCLE cycle-27 complete wait 20 minutes
+2026-12-22T22:02:08.512Z HEARTBEAT cycle=cycle-27 waitedMinutes=5
+2026-12-22T22:07:08.541Z HEARTBEAT cycle=cycle-27 waitedMinutes=10
+2026-12-22T22:12:08.547Z HEARTBEAT cycle=cycle-27 waitedMinutes=15
+2026-12-22T22:17:08.546Z HEARTBEAT cycle=cycle-27 waitedMinutes=20
+2026-12-22T22:17:08.577Z CYCLE cycle-28 begin
+2026-12-22T22:17:08.696Z SEED cycle-28: appending orders=500 order_items=1548 payments=500 startingAtOrderId=55001
+2026-12-22T22:17:08.792Z STEP watcher start
+2026-12-22T22:17:18.512Z STEP watcher done slowQueries=3
+2026-12-22T22:17:18.513Z QUERY fast_01_top_products_by_revenue time_ms=29 row_count=10
+2026-12-22T22:17:18.513Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=109 row_count=3
+2026-12-22T22:17:18.513Z QUERY fast_03_customer_order_counts_and_revenue time_ms=106 row_count=20
+2026-12-22T22:17:18.513Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=419 row_count=5000
+2026-12-22T22:17:18.513Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=723 row_count=500
+2026-12-22T22:17:18.513Z QUERY slow_03_leading_wildcard_product_match time_ms=991 row_count=200
+2026-12-22T22:17:18.514Z STEP doctor start
+2026-12-22T22:17:18.573Z STEP doctor done
+2026-12-22T22:17:18.573Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T22:17:18.574Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T22:17:18.574Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T22:17:26.006Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.17x ok
+2026-12-22T22:17:26.019Z CYCLE cycle-28 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T22:17:26.027Z CYCLE cycle-28 complete wait 20 minutes
+2026-12-22T22:22:26.046Z HEARTBEAT cycle=cycle-28 waitedMinutes=5
+2026-12-22T22:27:26.073Z HEARTBEAT cycle=cycle-28 waitedMinutes=10
+2026-12-22T22:32:26.103Z HEARTBEAT cycle=cycle-28 waitedMinutes=15
+2026-12-22T22:37:26.114Z HEARTBEAT cycle=cycle-28 waitedMinutes=20
+2026-12-22T22:37:26.145Z CYCLE cycle-29 begin
+2026-12-22T22:37:26.265Z SEED cycle-29: appending orders=500 order_items=1559 payments=500 startingAtOrderId=55501
+2026-12-22T22:37:26.369Z STEP watcher start
+2026-12-22T22:37:36.026Z STEP watcher done slowQueries=3
+2026-12-22T22:37:36.027Z QUERY fast_01_top_products_by_revenue time_ms=29 row_count=10
+2026-12-22T22:37:36.027Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=107 row_count=3
+2026-12-22T22:37:36.027Z QUERY fast_03_customer_order_counts_and_revenue time_ms=109 row_count=20
+2026-12-22T22:37:36.027Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=416 row_count=5000
+2026-12-22T22:37:36.027Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=725 row_count=500
+2026-12-22T22:37:36.028Z QUERY slow_03_leading_wildcard_product_match time_ms=995 row_count=200
+2026-12-22T22:37:36.028Z STEP doctor start
+2026-12-22T22:37:36.092Z STEP doctor done
+2026-12-22T22:37:36.092Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T22:37:36.092Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T22:37:36.093Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T22:37:43.554Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.15x ok
+2026-12-22T22:37:43.564Z CYCLE cycle-29 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T22:37:43.574Z CYCLE cycle-29 complete wait 20 minutes
+2026-12-22T22:42:43.599Z HEARTBEAT cycle=cycle-29 waitedMinutes=5
+2026-12-22T22:47:43.624Z HEARTBEAT cycle=cycle-29 waitedMinutes=10
+2026-12-22T22:52:43.647Z HEARTBEAT cycle=cycle-29 waitedMinutes=15
+2026-12-22T22:57:43.671Z HEARTBEAT cycle=cycle-29 waitedMinutes=20
+2026-12-22T22:57:43.706Z CYCLE cycle-30 begin
+2026-12-22T22:57:43.847Z SEED cycle-30: appending orders=500 order_items=1516 payments=500 startingAtOrderId=56001
+2026-12-22T22:57:43.978Z STEP watcher start
+2026-12-22T22:57:53.744Z STEP watcher done slowQueries=3
+2026-12-22T22:57:53.745Z QUERY fast_01_top_products_by_revenue time_ms=29 row_count=10
+2026-12-22T22:57:53.745Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=108 row_count=3
+2026-12-22T22:57:53.745Z QUERY fast_03_customer_order_counts_and_revenue time_ms=109 row_count=20
+2026-12-22T22:57:53.745Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=416 row_count=5000
+2026-12-22T22:57:53.746Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=737 row_count=500
+2026-12-22T22:57:53.746Z QUERY slow_03_leading_wildcard_product_match time_ms=1001 row_count=200
+2026-12-22T22:57:53.746Z STEP doctor start
+2026-12-22T22:57:53.807Z STEP doctor done
+2026-12-22T22:57:53.819Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-30 reason=given_up_retry_every_5th
+2026-12-22T22:57:53.819Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T23:00:24.696Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t22-57-53-828z
+2026-12-22T23:00:24.697Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T23:00:30.404Z STEP prover done pass=false speedup=1.11x
+2026-12-22T23:00:30.443Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t22-57-53-828z
+2026-12-22T23:00:30.483Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T23:03:45.269Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t23-00-30-495z
+2026-12-22T23:03:45.269Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T23:03:50.651Z STEP prover done pass=false speedup=1.15x
+2026-12-22T23:03:50.694Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-22t23-00-30-495z
+2026-12-22T23:03:50.747Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-22T23:03:50.747Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T23:03:50.747Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T23:03:57.934Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.19x ok
+2026-12-22T23:03:57.944Z CYCLE cycle-30 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T23:03:57.952Z CYCLE cycle-30 complete wait 20 minutes
+2026-12-22T23:08:57.963Z HEARTBEAT cycle=cycle-30 waitedMinutes=5
+2026-12-22T23:13:57.988Z HEARTBEAT cycle=cycle-30 waitedMinutes=10
+2026-12-22T23:18:57.995Z HEARTBEAT cycle=cycle-30 waitedMinutes=15
+2026-12-22T23:23:58.011Z HEARTBEAT cycle=cycle-30 waitedMinutes=20
+2026-12-22T23:23:58.047Z CYCLE cycle-31 begin
+2026-12-22T23:23:58.159Z SEED cycle-31: appending orders=500 order_items=1482 payments=500 startingAtOrderId=56501
+2026-12-22T23:23:58.264Z STEP watcher start
+2026-12-22T23:24:08.148Z STEP watcher done slowQueries=3
+2026-12-22T23:24:08.149Z QUERY fast_01_top_products_by_revenue time_ms=30 row_count=10
+2026-12-22T23:24:08.149Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=125 row_count=3
+2026-12-22T23:24:08.149Z QUERY fast_03_customer_order_counts_and_revenue time_ms=111 row_count=20
+2026-12-22T23:24:08.150Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=421 row_count=5000
+2026-12-22T23:24:08.150Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=745 row_count=500
+2026-12-22T23:24:08.150Z QUERY slow_03_leading_wildcard_product_match time_ms=1012 row_count=200
+2026-12-22T23:24:08.150Z STEP doctor start
+2026-12-22T23:24:08.211Z STEP doctor done
+2026-12-22T23:24:08.212Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T23:24:08.212Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T23:24:08.212Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T23:24:15.461Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.18x ok
+2026-12-22T23:24:15.471Z CYCLE cycle-31 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T23:24:15.482Z CYCLE cycle-31 complete wait 20 minutes
+2026-12-22T23:29:15.482Z HEARTBEAT cycle=cycle-31 waitedMinutes=5
+2026-12-22T23:34:15.486Z HEARTBEAT cycle=cycle-31 waitedMinutes=10
+2026-12-22T23:39:15.499Z HEARTBEAT cycle=cycle-31 waitedMinutes=15
+2026-12-22T23:44:15.501Z HEARTBEAT cycle=cycle-31 waitedMinutes=20
+2026-12-22T23:44:15.533Z CYCLE cycle-32 begin
+2026-12-22T23:44:15.648Z SEED cycle-32: appending orders=500 order_items=1532 payments=500 startingAtOrderId=57001
+2026-12-22T23:44:15.751Z STEP watcher start
+2026-12-22T23:44:25.667Z STEP watcher done slowQueries=3
+2026-12-22T23:44:25.668Z QUERY fast_01_top_products_by_revenue time_ms=30 row_count=10
+2026-12-22T23:44:25.668Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=111 row_count=3
+2026-12-22T23:44:25.668Z QUERY fast_03_customer_order_counts_and_revenue time_ms=111 row_count=20
+2026-12-22T23:44:25.668Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=422 row_count=5000
+2026-12-22T23:44:25.668Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=749 row_count=500
+2026-12-22T23:44:25.669Z QUERY slow_03_leading_wildcard_product_match time_ms=1019 row_count=200
+2026-12-22T23:44:25.669Z STEP doctor start
+2026-12-22T23:44:25.728Z STEP doctor done
+2026-12-22T23:44:25.729Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-22T23:44:25.729Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-22T23:44:25.729Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-22T23:44:33.098Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.20x ok
+2026-12-22T23:44:33.108Z CYCLE cycle-32 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-22T23:44:33.121Z CYCLE cycle-32 complete wait 20 minutes
+2026-12-22T23:49:33.122Z HEARTBEAT cycle=cycle-32 waitedMinutes=5
+2026-12-22T23:54:33.141Z HEARTBEAT cycle=cycle-32 waitedMinutes=10
+2026-12-22T23:59:33.185Z HEARTBEAT cycle=cycle-32 waitedMinutes=15
+2026-12-23T00:04:33.192Z HEARTBEAT cycle=cycle-32 waitedMinutes=20
+2026-12-23T00:04:33.223Z CYCLE cycle-33 begin
+2026-12-23T00:04:33.343Z SEED cycle-33: appending orders=500 order_items=1512 payments=500 startingAtOrderId=57501
+2026-12-23T00:04:33.438Z STEP watcher start
+2026-12-23T00:04:43.742Z STEP watcher done slowQueries=3
+2026-12-23T00:04:43.743Z QUERY fast_01_top_products_by_revenue time_ms=31 row_count=10
+2026-12-23T00:04:43.743Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=109 row_count=3
+2026-12-23T00:04:43.743Z QUERY fast_03_customer_order_counts_and_revenue time_ms=111 row_count=20
+2026-12-23T00:04:43.743Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=439 row_count=5000
+2026-12-23T00:04:43.743Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=828 row_count=500
+2026-12-23T00:04:43.743Z QUERY slow_03_leading_wildcard_product_match time_ms=1035 row_count=200
+2026-12-23T00:04:43.744Z STEP doctor start
+2026-12-23T00:04:43.805Z STEP doctor done
+2026-12-23T00:04:43.806Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T00:04:43.806Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T00:04:43.806Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T00:04:51.282Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.17x ok
+2026-12-23T00:04:51.297Z CYCLE cycle-33 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T00:04:51.305Z CYCLE cycle-33 complete wait 20 minutes
+2026-12-23T00:09:51.327Z HEARTBEAT cycle=cycle-33 waitedMinutes=5
+2026-12-23T00:14:51.357Z HEARTBEAT cycle=cycle-33 waitedMinutes=10
+2026-12-23T00:19:51.382Z HEARTBEAT cycle=cycle-33 waitedMinutes=15
+2026-12-23T00:24:51.404Z HEARTBEAT cycle=cycle-33 waitedMinutes=20
+2026-12-23T00:24:51.429Z CYCLE cycle-34 begin
+2026-12-23T00:24:51.528Z SEED cycle-34: appending orders=500 order_items=1466 payments=500 startingAtOrderId=58001
+2026-12-23T00:24:51.621Z STEP watcher start
+2026-12-23T00:25:02.036Z STEP watcher done slowQueries=3
+2026-12-23T00:25:02.037Z QUERY fast_01_top_products_by_revenue time_ms=31 row_count=10
+2026-12-23T00:25:02.037Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=111 row_count=3
+2026-12-23T00:25:02.037Z QUERY fast_03_customer_order_counts_and_revenue time_ms=113 row_count=20
+2026-12-23T00:25:02.037Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=429 row_count=5000
+2026-12-23T00:25:02.037Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=843 row_count=500
+2026-12-23T00:25:02.037Z QUERY slow_03_leading_wildcard_product_match time_ms=1045 row_count=200
+2026-12-23T00:25:02.038Z STEP doctor start
+2026-12-23T00:25:02.097Z STEP doctor done
+2026-12-23T00:25:02.098Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T00:25:02.098Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T00:25:02.098Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T00:25:09.600Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.17x ok
+2026-12-23T00:25:09.610Z CYCLE cycle-34 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T00:25:09.618Z CYCLE cycle-34 complete wait 20 minutes
+2026-12-23T00:30:09.634Z HEARTBEAT cycle=cycle-34 waitedMinutes=5
+2026-12-23T00:35:09.660Z HEARTBEAT cycle=cycle-34 waitedMinutes=10
+2026-12-23T00:40:09.686Z HEARTBEAT cycle=cycle-34 waitedMinutes=15
+2026-12-23T00:45:09.712Z HEARTBEAT cycle=cycle-34 waitedMinutes=20
+2026-12-23T00:45:09.748Z CYCLE cycle-35 begin
+2026-12-23T00:45:09.866Z SEED cycle-35: appending orders=500 order_items=1497 payments=500 startingAtOrderId=58501
+2026-12-23T00:45:09.959Z STEP watcher start
+2026-12-23T00:45:20.438Z STEP watcher done slowQueries=3
+2026-12-23T00:45:20.439Z QUERY fast_01_top_products_by_revenue time_ms=31 row_count=10
+2026-12-23T00:45:20.439Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=112 row_count=3
+2026-12-23T00:45:20.439Z QUERY fast_03_customer_order_counts_and_revenue time_ms=114 row_count=20
+2026-12-23T00:45:20.439Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=436 row_count=5000
+2026-12-23T00:45:20.439Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=847 row_count=500
+2026-12-23T00:45:20.439Z QUERY slow_03_leading_wildcard_product_match time_ms=1051 row_count=200
+2026-12-23T00:45:20.440Z STEP doctor start
+2026-12-23T00:45:20.509Z STEP doctor done
+2026-12-23T00:45:20.524Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-35 reason=given_up_retry_every_5th
+2026-12-23T00:45:20.525Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T00:47:30.609Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t00-45-20-539z
+2026-12-23T00:47:30.609Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T00:47:36.435Z STEP prover done pass=false speedup=0.87x
+2026-12-23T00:47:36.495Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t00-45-20-539z
+2026-12-23T00:47:36.523Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T00:50:10.083Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t00-47-36-537z
+2026-12-23T00:50:10.083Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T00:50:15.463Z STEP prover done pass=false speedup=1.22x
+2026-12-23T00:50:15.504Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t00-47-36-537z
+2026-12-23T00:50:15.556Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T00:50:15.556Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T00:50:15.556Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T00:50:22.913Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.16x ok
+2026-12-23T00:50:22.924Z CYCLE cycle-35 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T00:50:22.933Z CYCLE cycle-35 complete wait 20 minutes
+2026-12-23T00:55:22.958Z HEARTBEAT cycle=cycle-35 waitedMinutes=5
+2026-12-23T01:00:22.981Z HEARTBEAT cycle=cycle-35 waitedMinutes=10
+2026-12-23T01:05:23.005Z HEARTBEAT cycle=cycle-35 waitedMinutes=15
+2026-12-23T01:10:23.046Z HEARTBEAT cycle=cycle-35 waitedMinutes=20
+2026-12-23T01:10:23.080Z CYCLE cycle-36 begin
+2026-12-23T01:10:23.201Z SEED cycle-36: appending orders=500 order_items=1529 payments=500 startingAtOrderId=59001
+2026-12-23T01:10:23.340Z STEP watcher start
+2026-12-23T01:10:33.668Z STEP watcher done slowQueries=3
+2026-12-23T01:10:33.668Z QUERY fast_01_top_products_by_revenue time_ms=33 row_count=10
+2026-12-23T01:10:33.668Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=114 row_count=3
+2026-12-23T01:10:33.668Z QUERY fast_03_customer_order_counts_and_revenue time_ms=115 row_count=20
+2026-12-23T01:10:33.669Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=439 row_count=5000
+2026-12-23T01:10:33.669Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=776 row_count=500
+2026-12-23T01:10:33.669Z QUERY slow_03_leading_wildcard_product_match time_ms=1059 row_count=200
+2026-12-23T01:10:33.669Z STEP doctor start
+2026-12-23T01:10:33.727Z STEP doctor done
+2026-12-23T01:10:33.727Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T01:10:33.727Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T01:10:33.728Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T01:10:41.571Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.19x ok
+2026-12-23T01:10:41.580Z CYCLE cycle-36 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T01:10:41.593Z CYCLE cycle-36 complete wait 20 minutes
+2026-12-23T01:15:41.612Z HEARTBEAT cycle=cycle-36 waitedMinutes=5
+2026-12-23T01:20:41.636Z HEARTBEAT cycle=cycle-36 waitedMinutes=10
+2026-12-23T01:25:41.664Z HEARTBEAT cycle=cycle-36 waitedMinutes=15
+2026-12-23T01:30:41.691Z HEARTBEAT cycle=cycle-36 waitedMinutes=20
+2026-12-23T01:30:41.720Z CYCLE cycle-37 begin
+2026-12-23T01:30:41.837Z SEED cycle-37: appending orders=500 order_items=1493 payments=500 startingAtOrderId=59501
+2026-12-23T01:30:41.931Z STEP watcher start
+2026-12-23T01:30:52.303Z STEP watcher done slowQueries=3
+2026-12-23T01:30:52.304Z QUERY fast_01_top_products_by_revenue time_ms=31 row_count=10
+2026-12-23T01:30:52.304Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=116 row_count=3
+2026-12-23T01:30:52.304Z QUERY fast_03_customer_order_counts_and_revenue time_ms=115 row_count=20
+2026-12-23T01:30:52.304Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=442 row_count=5000
+2026-12-23T01:30:52.304Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=787 row_count=500
+2026-12-23T01:30:52.305Z QUERY slow_03_leading_wildcard_product_match time_ms=1067 row_count=200
+2026-12-23T01:30:52.305Z STEP doctor start
+2026-12-23T01:30:52.365Z STEP doctor done
+2026-12-23T01:30:52.366Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T01:30:52.366Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T01:30:52.366Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T01:31:00.470Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=1.98x degraded
+2026-12-23T01:31:00.490Z REPAIR QUEUED query=slow_03_leading_wildcard_product_match cycle=cycle-38 reason=regression_degraded
+2026-12-23T01:31:00.491Z CYCLE cycle-37 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T01:31:00.499Z CYCLE cycle-37 complete wait 20 minutes
+2026-12-23T01:36:00.499Z HEARTBEAT cycle=cycle-37 waitedMinutes=5
+2026-12-23T01:41:00.517Z HEARTBEAT cycle=cycle-37 waitedMinutes=10
+2026-12-23T01:46:00.536Z HEARTBEAT cycle=cycle-37 waitedMinutes=15
+2026-12-23T01:51:00.560Z HEARTBEAT cycle=cycle-37 waitedMinutes=20
+2026-12-23T01:51:00.598Z CYCLE cycle-38 begin
+2026-12-23T01:51:00.720Z SEED cycle-38: appending orders=500 order_items=1482 payments=500 startingAtOrderId=60001
+2026-12-23T01:51:00.825Z STEP watcher start
+2026-12-23T01:51:11.716Z STEP watcher done slowQueries=3
+2026-12-23T01:51:11.716Z QUERY fast_01_top_products_by_revenue time_ms=32 row_count=10
+2026-12-23T01:51:11.716Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=118 row_count=3
+2026-12-23T01:51:11.717Z QUERY fast_03_customer_order_counts_and_revenue time_ms=113 row_count=20
+2026-12-23T01:51:11.717Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=492 row_count=5000
+2026-12-23T01:51:11.717Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=940 row_count=500
+2026-12-23T01:51:11.717Z QUERY slow_03_leading_wildcard_product_match time_ms=1055 row_count=200
+2026-12-23T01:51:11.717Z STEP doctor start
+2026-12-23T01:51:11.778Z STEP doctor done
+2026-12-23T01:51:11.779Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T01:51:11.779Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T01:51:11.779Z STEP fixer start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-23T01:52:40.623Z STEP fixer done attempt=1 query=slow_03_leading_wildcard_product_match branch=fixer/slow_03_leading_wildcard_product_match-2026-12-23t01-51-11-791z
+2026-12-23T01:52:40.623Z STEP prover start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-23T01:52:48.381Z STEP prover done pass=true speedup=2.18x
+2026-12-23T01:52:48.402Z STEP pr start attempt=1 query=slow_03_leading_wildcard_product_match
+2026-12-23T01:52:49.765Z PR reuse (prefix hit) query=slow_03_leading_wildcard_product_match prNumber=3
+2026-12-23T01:52:57.373Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.18x ok
+2026-12-23T01:52:57.383Z CYCLE cycle-38 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T01:52:57.393Z CYCLE cycle-38 complete wait 20 minutes
+2026-12-23T01:57:57.412Z HEARTBEAT cycle=cycle-38 waitedMinutes=5
+2026-12-23T02:02:57.436Z HEARTBEAT cycle=cycle-38 waitedMinutes=10
+2026-12-23T02:07:57.460Z HEARTBEAT cycle=cycle-38 waitedMinutes=15
+2026-12-23T02:12:57.463Z HEARTBEAT cycle=cycle-38 waitedMinutes=20
+2026-12-23T02:12:57.498Z CYCLE cycle-39 begin
+2026-12-23T02:12:57.607Z SEED cycle-39: appending orders=500 order_items=1471 payments=500 startingAtOrderId=60501
+2026-12-23T02:12:57.720Z STEP watcher start
+2026-12-23T02:13:08.428Z STEP watcher done slowQueries=3
+2026-12-23T02:13:08.429Z QUERY fast_01_top_products_by_revenue time_ms=33 row_count=10
+2026-12-23T02:13:08.429Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=121 row_count=3
+2026-12-23T02:13:08.429Z QUERY fast_03_customer_order_counts_and_revenue time_ms=119 row_count=20
+2026-12-23T02:13:08.429Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=450 row_count=5000
+2026-12-23T02:13:08.430Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=801 row_count=500
+2026-12-23T02:13:08.430Z QUERY slow_03_leading_wildcard_product_match time_ms=1090 row_count=200
+2026-12-23T02:13:08.430Z STEP doctor start
+2026-12-23T02:13:08.489Z STEP doctor done
+2026-12-23T02:13:08.490Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T02:13:08.490Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T02:13:08.490Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T02:13:16.320Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.16x ok
+2026-12-23T02:13:16.329Z CYCLE cycle-39 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T02:13:16.338Z CYCLE cycle-39 complete wait 20 minutes
+2026-12-23T02:18:16.334Z HEARTBEAT cycle=cycle-39 waitedMinutes=5
+2026-12-23T02:23:16.353Z HEARTBEAT cycle=cycle-39 waitedMinutes=10
+2026-12-23T02:28:16.360Z HEARTBEAT cycle=cycle-39 waitedMinutes=15
+2026-12-23T02:33:16.360Z HEARTBEAT cycle=cycle-39 waitedMinutes=20
+2026-12-23T02:33:16.390Z CYCLE cycle-40 begin
+2026-12-23T02:33:16.502Z SEED cycle-40: appending orders=500 order_items=1481 payments=500 startingAtOrderId=61001
+2026-12-23T02:33:16.600Z STEP watcher start
+2026-12-23T02:33:27.233Z STEP watcher done slowQueries=3
+2026-12-23T02:33:27.234Z QUERY fast_01_top_products_by_revenue time_ms=34 row_count=10
+2026-12-23T02:33:27.234Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=120 row_count=3
+2026-12-23T02:33:27.234Z QUERY fast_03_customer_order_counts_and_revenue time_ms=119 row_count=20
+2026-12-23T02:33:27.234Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=452 row_count=5000
+2026-12-23T02:33:27.234Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=805 row_count=500
+2026-12-23T02:33:27.234Z QUERY slow_03_leading_wildcard_product_match time_ms=1092 row_count=200
+2026-12-23T02:33:27.234Z STEP doctor start
+2026-12-23T02:33:27.292Z STEP doctor done
+2026-12-23T02:33:27.302Z REPAIR QUEUED query=slow_01_correlated_customer_latest_completed_order cycle=cycle-40 reason=given_up_retry_every_5th
+2026-12-23T02:33:27.302Z STEP fixer start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T02:34:42.533Z STEP fixer done attempt=1 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t02-33-27-317z
+2026-12-23T02:34:42.533Z STEP prover start attempt=1 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T02:34:48.207Z STEP prover done pass=false speedup=1.20x
+2026-12-23T02:34:48.252Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t02-33-27-317z
+2026-12-23T02:34:48.296Z STEP fixer start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T02:36:04.227Z STEP fixer done attempt=2 query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t02-34-48-310z
+2026-12-23T02:36:04.228Z STEP prover start attempt=2 query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T02:36:09.834Z STEP prover done pass=false speedup=1.16x
+2026-12-23T02:36:09.877Z CLEANUP git branch delete query=slow_01_correlated_customer_latest_completed_order branch=fixer/slow_01_correlated_customer_latest_completed_order-2026-12-23t02-34-48-310z
+2026-12-23T02:36:09.929Z QUERY given_up query=slow_01_correlated_customer_latest_completed_order
+2026-12-23T02:36:09.929Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T02:36:09.929Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T02:36:17.687Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.15x ok
+2026-12-23T02:36:17.696Z CYCLE cycle-40 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T02:36:17.706Z CYCLE cycle-40 complete wait 20 minutes
+2026-12-23T02:41:17.704Z HEARTBEAT cycle=cycle-40 waitedMinutes=5
+2026-12-23T02:46:17.706Z HEARTBEAT cycle=cycle-40 waitedMinutes=10
+2026-12-23T02:51:17.726Z HEARTBEAT cycle=cycle-40 waitedMinutes=15
+2026-12-23T02:56:17.751Z HEARTBEAT cycle=cycle-40 waitedMinutes=20
+2026-12-23T02:56:17.788Z CYCLE cycle-41 begin
+2026-12-23T02:56:17.910Z SEED cycle-41: appending orders=500 order_items=1535 payments=500 startingAtOrderId=61501
+2026-12-23T02:56:18.043Z STEP watcher start
+2026-12-23T02:56:28.837Z STEP watcher done slowQueries=3
+2026-12-23T02:56:28.838Z QUERY fast_01_top_products_by_revenue time_ms=33 row_count=10
+2026-12-23T02:56:28.838Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=120 row_count=3
+2026-12-23T02:56:28.839Z QUERY fast_03_customer_order_counts_and_revenue time_ms=119 row_count=20
+2026-12-23T02:56:28.839Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=456 row_count=5000
+2026-12-23T02:56:28.839Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=815 row_count=500
+2026-12-23T02:56:28.839Z QUERY slow_03_leading_wildcard_product_match time_ms=1100 row_count=200
+2026-12-23T02:56:28.839Z STEP doctor start
+2026-12-23T02:56:28.910Z STEP doctor done
+2026-12-23T02:56:28.911Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T02:56:28.911Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T02:56:28.911Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T02:56:37.033Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.12x ok
+2026-12-23T02:56:37.046Z CYCLE cycle-41 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T02:56:37.055Z CYCLE cycle-41 complete wait 20 minutes
+2026-12-23T03:01:37.071Z HEARTBEAT cycle=cycle-41 waitedMinutes=5
+2026-12-23T03:06:37.078Z HEARTBEAT cycle=cycle-41 waitedMinutes=10
+2026-12-23T03:11:37.099Z HEARTBEAT cycle=cycle-41 waitedMinutes=15
+2026-12-23T03:16:37.122Z HEARTBEAT cycle=cycle-41 waitedMinutes=20
+2026-12-23T03:16:37.163Z CYCLE cycle-42 begin
+2026-12-23T03:16:37.270Z SEED cycle-42: appending orders=500 order_items=1501 payments=500 startingAtOrderId=62001
+2026-12-23T03:16:37.372Z STEP watcher start
+2026-12-23T03:16:48.147Z STEP watcher done slowQueries=3
+2026-12-23T03:16:48.147Z QUERY fast_01_top_products_by_revenue time_ms=35 row_count=10
+2026-12-23T03:16:48.147Z QUERY fast_02_payment_totals_by_method_for_completed_orders time_ms=120 row_count=3
+2026-12-23T03:16:48.147Z QUERY fast_03_customer_order_counts_and_revenue time_ms=119 row_count=20
+2026-12-23T03:16:48.148Z QUERY slow_01_correlated_customer_latest_completed_order time_ms=459 row_count=5000
+2026-12-23T03:16:48.148Z QUERY slow_02_function_on_order_date_with_expensive_math time_ms=817 row_count=500
+2026-12-23T03:16:48.148Z QUERY slow_03_leading_wildcard_product_match time_ms=1109 row_count=200
+2026-12-23T03:16:48.148Z STEP doctor start
+2026-12-23T03:16:48.209Z STEP doctor done
+2026-12-23T03:16:48.209Z SKIP query=slow_01_correlated_customer_latest_completed_order given_up=true (prior cycle)
+2026-12-23T03:16:48.209Z SKIP query=slow_02_function_on_order_date_with_expensive_math given_up=true (prior cycle)
+2026-12-23T03:16:48.210Z SKIP query=slow_03_leading_wildcard_product_match given_up=true (prior cycle)
+2026-12-23T03:16:56.194Z REGRESSION CHECK slow_03_leading_wildcard_product_match speedup=2.16x ok
+2026-12-23T03:16:56.204Z CYCLE cycle-42 end summary slowQueries=3 passed=1 given_up=3 skipped_prior=3 unfinished=0
+2026-12-23T03:16:56.214Z CYCLE cycle-42 complete wait 20 minutes
+2026-12-23T03:21:56.233Z HEARTBEAT cycle=cycle-42 waitedMinutes=5
+2026-12-23T03:26:56.255Z HEARTBEAT cycle=cycle-42 waitedMinutes=10

@@ -26,5 +26,9 @@ Across the project's SonarCloud history (`32` total issues recorded in `evidence
 3. **`javascript:S8786` (Major Code Smell, `src/agents/fixer.js`, `src/agents/pr.js`):** Super-linear backtracking regex patterns. Simplified and bounded cleanly; comment stripping in `src/agents/prover.js` replaced with a linear scanner.
 4. **`javascript:S4036` (Vulnerability, `fixer.js`, `pr.js`, `prover.js`, `fixprove.js`):** Unqualified `PATH` executable lookups. Replaced with fixed-directory + validated absolute binary resolution in `src/bin-paths.js` and `shell: false` execution.
 
-## Upgrade Branch (`feat/nightshift-upgrade`) Note
-Changes on local branch `feat/nightshift-upgrade` have passed syntax verification and static regex/comparator/PATH audit locally. Re-analysis on SonarQube Cloud occurs automatically upon pushing the branch/opening or updating a PR on GitHub.
+## Upgrade Branch (`feat/nightshift-upgrade`, PR #4) Remediation Cycle
+1. **Initial PR #4 scan (`eadfc7b`):** SonarQube Cloud Quality Gate passed (`OK`), while reporting **3 open Reliability issues (`javascript:S8786`, Medium severity)**:
+   - `AaKmTWGAbARcHDM4lt9F`: `src/report.js:87` — backtracking timestamp regex
+   - `AaKmTWFBbARcHDM4lt9E`: `src/sonar-client.js:55` — backtracking trailing-slash regex (`/\/+$/`)
+   - `AaKmTWGDbARcHDM4lt9G`: `src/tirion-worker.js:53` — backtracking cost regex
+2. **Fixes applied:** Replaced all three with bounded linear string operations (`indexOf` / `endsWith` loop / line scan) cleanly passing `npm test` (`16/16`) before re-scanning PR #4 on SonarQube Cloud.

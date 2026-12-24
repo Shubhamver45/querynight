@@ -52,7 +52,10 @@ async function sonarGetJson(url, { token = process.env.SONAR_TOKEN, fetchImpl = 
 }
 
 export function buildSonarQueryUrl(baseUrl, apiPath, params = {}) {
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  let cleanBase = String(baseUrl ?? '');
+  while (cleanBase.endsWith('/')) {
+    cleanBase = cleanBase.slice(0, -1);
+  }
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') {

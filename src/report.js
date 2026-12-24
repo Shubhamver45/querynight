@@ -84,10 +84,11 @@ export function parseNightLogText(rawText) {
   let toolingFailureCount = 0;
 
   for (const line of lines) {
-    const tsMatch = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(.*)$/.exec(line);
-    if (!tsMatch) continue;
-    const ts = tsMatch[1];
-    const body = tsMatch[2];
+    const spaceIdx = line.indexOf(' ');
+    if (spaceIdx < 20 || spaceIdx > 32) continue;
+    const ts = line.slice(0, spaceIdx);
+    if (!ts.endsWith('Z') || Number.isNaN(Date.parse(ts))) continue;
+    const body = line.slice(spaceIdx + 1).trimStart();
 
     if (!startTs) startTs = ts;
     endTs = ts;

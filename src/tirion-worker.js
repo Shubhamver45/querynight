@@ -50,10 +50,20 @@ export function isRetryableTirionCategory(category) {
 }
 
 export function parseTirionCostUsd(stdout = '') {
-  const match = /\bcost(?:\s*\(USD\))?\s*[:=]\s*\$?\s*([0-9]+(?:\.[0-9]+)?)/i.exec(stdout);
-  if (!match) return null;
-  const val = Number(match[1]);
-  return Number.isFinite(val) ? val : null;
+  for (const rawLine of String(stdout ?? '').split(/\r?\n/)) {
+    const lower = rawLine.toLowerCase();
+    const costIdx = lower.indexOf('cost');
+    if (costIdx === -1) continue;
+    const after = rawLine.slice(costIdx + 4).trim();
+    const sepIdx = after.search(/[:=]/);
+    if (sepIdx === -1 || sepIdx > 12) continue;
+    const numStr = after.slice(sepIdx + 1).trim().replace(/^\$/, '').trim();
+    const token = numStr.split(/\s+/)[0];
+    if (!token) continue;
+    const val = Number(token);
+    if (Number.isFinite(val)) return val;
+  }
+  return null;
 }
 
 export function appendTirionAuditRecord(record, auditLogPath = DEFAULT_AUDIT_LOG_PATH) {

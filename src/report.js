@@ -201,16 +201,39 @@ function collectProofFiles(artifactsDir = path.resolve('artifacts')) {
   return out;
 }
 
-function tryReadGitHubPrsOfflineOrGh() {
-  if (!GH) return [];
+async function fetchGitHubPrs({ offline = false, repo = process.env.QN_GITHUB_REPO || 'Shubhamver45/querynight' } = {}) {
+  if (offline) return [];
+  if (GH) {
+    try {
+      const out = execFileSync(
+        GH,
+        ['pr', 'list', '--state', 'all', '--json', 'number,title,state,isDraft,headRefName,url,updatedAt', '--limit', '100'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+      const parsed = safeJsonParse(out);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // Fall back to public GitHub REST API below when gh CLI is unauthenticated
+    }
+  }
+
   try {
-    const out = execFileSync(
-      GH,
-      ['pr', 'list', '--state', 'all', '--json', 'number,title,state,isDraft,headRefName,url,updatedAt', '--limit', '100'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-    const parsed = safeJsonParse(out);
-    return Array.isArray(parsed) ? parsed : [];
+    const res = await fetch(`https://api.github.com/repos/${repo}/pulls?state=all&per_page=50`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'querynight-report' },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.map((p) => ({
+      number: p.number,
+      title: p.title,
+      state: String(p.state ?? '').toUpperCase(),
+      isDraft: Boolean(p.draft),
+      headRefName: p.head?.ref ?? '',
+      url: p.html_url,
+      updatedAt: p.updated_at,
+    }));
   } catch {
     return [];
   }
@@ -621,6 +644,8 @@ export function renderMorningReportHtml(m) {
   <ul>${m.queries.rejected.map((r) => `<li><code>${htmlEscape(r.query)}</code> — ${htmlEscape(r.reason)}</li>`).join('') || '<li>None</li>'}</ul>
   <h2>Omega Recovery Events</h2>
   <ul>${m.omegaRecoveryEvents.map((e) => `<li><code>${htmlEscape(e.ts)}</code> ${htmlEscape(e.detail)}</li>`).join('') || '<li>None</li>'}</ul>
+  <h2>Draft &amp; Recent PRs</h2>
+  <ul>${m.draftPrLinks.map((p) => `<li><a href="${htmlEscape(p.url)}">#${htmlEscape(String(p.number))}</a> — ${htmlEscape(p.title)} (${htmlEscape(String(p.state))}${p.isDraft ? ', draft' : ''})</li>`).join('') || '<li>None</li>'}</ul>
 </body>
 </html>`;
 }
@@ -630,7 +655,7 @@ export async function generateMorningReport({
   artifactsDir = path.resolve('artifacts'),
   offline = false,
 } = {}) {
-  const prs = offline ? [] : tryReadGitHubPrsOfflineOrGh();
+  const prs = await fetchGitHubPrs({ offline });
   const model = buildMorningReportModel({ runsDir, artifactsDir, prs });
 
   fs.mkdirSync(artifactsDir, { recursive: true });

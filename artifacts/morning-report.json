@@ -1,6 +1,6 @@
 {
   "title": "QUERYNIGHT — NIGHT SHIFT MORNING REPORT",
-  "generatedAt": "2026-12-24T03:34:51.089Z",
+  "generatedAt": "2026-12-24T04:06:04.463Z",
   "runId": "run-2-night-shift.log",
   "sources": {
     "hasStateFile": false,
@@ -328,12 +328,38 @@
     "analysisDate": "2026-12-23T18:06:54+0000",
     "openIssuesTotal": 0
   },
-  "draftPrLinks": [],
+  "draftPrLinks": [
+    {
+      "number": 3,
+      "title": "Speed up slow_03_leading_wildcard_product_match: 2.22x faster",
+      "state": "CLOSED",
+      "isDraft": true,
+      "headRefName": "fixer/slow_03_leading_wildcard_product_match-2026-12-20t20-14-10-222z",
+      "url": "https://github.com/Shubhamver45/querynight/pull/3"
+    },
+    {
+      "number": 2,
+      "title": "Speed up slow_03_leading_wildcard_product_match: 2.51x faster",
+      "state": "OPEN",
+      "isDraft": true,
+      "headRefName": "fixer/slow_03_leading_wildcard_product_match-2026-12-20t20-10-39-699z",
+      "url": "https://github.com/Shubhamver45/querynight/pull/2"
+    },
+    {
+      "number": 1,
+      "title": "Speed up slow_03_leading_wildcard_product_match: 2.23x faster",
+      "state": "CLOSED",
+      "isDraft": true,
+      "headRefName": "fixer/slow_03-2026-12-19t18-03-57-819z",
+      "url": "https://github.com/Shubhamver45/querynight/pull/1"
+    }
+  ],
   "outstandingRisks": [
     "2 slow query(ies) did not meet the strict >=2x speedup/equivalence gate (slow_01_correlated_customer_latest_completed_order, slow_02_function_on_order_date_with_expensive_math).",
     "4 regression check(s) reported degraded speedup."
   ],
   "recommendedHumanActions": [
+    "Review open PR #2 (Speed up slow_03_leading_wildcard_product_match: 2.51x faster) and merge manually if appropriate.",
     "Investigate `slow_01_correlated_customer_latest_completed_order` (speedup 1.16x below 2x gate) for composite index or schema adjustments.",
     "Investigate `slow_02_function_on_order_date_with_expensive_math` (speedup 0.94x below 2x gate) for composite index or schema adjustments."
   ]

@@ -2,7 +2,7 @@
 
 ## 1. Run Summary
 - **Run source / ID:** `run-2-night-shift.log`
-- **Generated at:** 2026-12-24T03:34:51.089Z
+- **Generated at:** 2026-12-24T04:06:04.463Z
 - **Cycles:** 42 total / 42 completed
 - **Queries optimized:** 1 | **Rejected:** 2
 
@@ -55,12 +55,15 @@ None recorded in inspected run.
 - **Status:** OK (commit `9acd2da7b5d0876a9192bc2c3a12f3cc20011d54`, open issues=0)
 
 ## 15. Draft PR Links
-No PRs resolved via GitHub CLI in current environment.
+- [#3](https://github.com/Shubhamver45/querynight/pull/3) — Speed up slow_03_leading_wildcard_product_match: 2.22x faster (CLOSED, draft)
+- [#2](https://github.com/Shubhamver45/querynight/pull/2) — Speed up slow_03_leading_wildcard_product_match: 2.51x faster (OPEN, draft)
+- [#1](https://github.com/Shubhamver45/querynight/pull/1) — Speed up slow_03_leading_wildcard_product_match: 2.23x faster (CLOSED, draft)
 
 ## 16. Outstanding Risks
 - 2 slow query(ies) did not meet the strict >=2x speedup/equivalence gate (slow_01_correlated_customer_latest_completed_order, slow_02_function_on_order_date_with_expensive_math).
 - 4 regression check(s) reported degraded speedup.
 
 ## 17. Recommended Human Actions
+- Review open PR #2 (Speed up slow_03_leading_wildcard_product_match: 2.51x faster) and merge manually if appropriate.
 - Investigate `slow_01_correlated_customer_latest_completed_order` (speedup 1.16x below 2x gate) for composite index or schema adjustments.
 - Investigate `slow_02_function_on_order_date_with_expensive_math` (speedup 0.94x below 2x gate) for composite index or schema adjustments.

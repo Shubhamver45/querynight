@@ -1,92 +1,69 @@
-# QueryNight — Night Shift Morning Report
+# QUERYNIGHT — NIGHT SHIFT MORNING REPORT
 
-**Project:** QueryNight: agents that rescue slow nightly MySQL reports  
-**Run ID:** `night-2026-12-22T12-20-31-147Z`  
-**Evidence:** [Run 2 log](../runs/run-2-night-shift.log)  
-**Snapshot window (UTC):** 22 Dec 2026 12:20:31 – 23 Dec 2026 03:26:56  
-**Observed runtime:** approximately 15 hours 6 minutes
+## 1. Run Summary
+- **Run source / ID:** `run-2-night-shift.log`
+- **Generated at:** 2026-12-24T04:06:04.463Z
+- **Cycles:** 42 total / 42 completed
+- **Queries optimized:** 1 | **Rejected:** 2
 
-> **Status note:** The log records 42 completed cycles and then continues with a heartbeat during the next 20-minute wait. It does not contain an explicit shutdown/STOP event. This report therefore describes the recorded 42-cycle snapshot, not a confirmed graceful shutdown.
+## 2. Run Start and End Timestamps
+- **Start:** 2026-12-22T12:20:31.178Z
+- **End:** 2026-12-23T03:26:56.255Z
+- **Duration:** 15h 6m 25s
 
-## Executive summary
+## 3. Total Cycles
+- **Total cycles observed:** 42
 
-QueryNight monitored three slow MySQL report queries over 42 cycles. It produced a successful correctness-and-performance proof for the leading-wildcard product search query, while the other two optimization candidates did not meet the required 2× speedup threshold and were marked as given up.
+## 4. Total Queries Inspected
+- **Count:** 6
+- **Queries:** `fast_01_top_products_by_revenue`, `fast_02_payment_totals_by_method_for_completed_orders`, `fast_03_customer_order_counts_and_revenue`, `slow_01_correlated_customer_latest_completed_order`, `slow_02_function_on_order_date_with_expensive_math`, `slow_03_leading_wildcard_product_match`
 
-The successful query required ongoing regression monitoring. The log records multiple drops below the 2× threshold, repair queues, and subsequent passing checks. This is an important limitation: a successful initial proof did not mean the optimization stayed above threshold on every later check.
+## 5. Queries Optimized Successfully
+- `slow_03_leading_wildcard_product_match`: baseline 760 ms -> new 349 ms (**2.18x** faster)
 
-## At a glance
+## 6. Queries Rejected
+- `slow_01_correlated_customer_latest_completed_order`: rejected (speedup 1.16x below 2x gate)
+- `slow_02_function_on_order_date_with_expensive_math`: rejected (speedup 0.94x below 2x gate)
 
-| Measure | Recorded result |
-|---|---:|
-| Completed cycles | 42 |
-| Observed runtime | ~15 h 6 min |
-| Slow query patterns monitored per cycle | 3 |
-| Query with a successful proof | 1 |
-| Other candidates marked given up | 2 |
-| Required speedup | ≥ 2.0× |
-| Automatic merges | None recorded |
+## 7. Baseline Execution Times
+- `fast_01_top_products_by_revenue`: 25 ms
+- `fast_02_payment_totals_by_method_for_completed_orders`: 80 ms
+- `fast_03_customer_order_counts_and_revenue`: 86 ms
+- `slow_01_correlated_customer_latest_completed_order`: 317 ms
+- `slow_02_function_on_order_date_with_expensive_math`: 600 ms
+- `slow_03_leading_wildcard_product_match`: 760 ms
 
-## Query outcomes
+## 8. New Execution Times
+- `slow_03_leading_wildcard_product_match`: 349 ms
 
-### 1. Leading-wildcard product search
+## 9. Actual Speedup Ratios
+- `slow_03_leading_wildcard_product_match`: 2.18x
 
-**Query:** `slow_03_leading_wildcard_product_match`
+## 10. Regression Checks
+- 42 check(s) recorded; latest: `slow_03_leading_wildcard_product_match` 2.15x (ok), `slow_03_leading_wildcard_product_match` 2.12x (ok), `slow_03_leading_wildcard_product_match` 2.16x (ok)
 
-- Initial proof passed at **2.01×**.
-- Later repair proof passed at **2.11×**.
-- A subsequent repair proof passed at **2.18×**.
-- Regression checks repeatedly detected values below 2×, including **1.84×**, **1.94×**, **1.98×** and other degraded readings.
-- The system queued repairs and later recorded passing regression checks, including **2.16×** at the final cycle.
+## 11. Tirion Executions
+- **Total invocations observed:** 26
 
-**Assessment:** It achieved the required proof and later recovered above threshold, but it experienced real regressions. It should not be described as continuously stable throughout the run.
+## 12. Model Failures
+- **Total tooling / model / quota events observed:** 2
 
-### 2. Correlated customer latest-order query
+## 13. Omega Recovery Events
+None recorded in inspected run.
 
-**Query:** `slow_01_correlated_customer_latest_completed_order`
+## 14. SonarQube Quality-Gate Result
+- **Status:** OK (commit `9acd2da7b5d0876a9192bc2c3a12f3cc20011d54`, open issues=0)
 
-- Multiple Fixer attempts were made.
-- Prover results remained below 2×. Examples in the log include **1.16×**, **1.24×**, **1.72×**, **0.87×**, **1.22×**, **1.20×** and **1.16×**.
-- Unsuccessful branches were cleaned up.
-- The query was marked `given_up` and later retried on scheduled repair cycles, without reaching the required threshold in the recorded run.
+## 15. Draft PR Links
+- [#3](https://github.com/Shubhamver45/querynight/pull/3) — Speed up slow_03_leading_wildcard_product_match: 2.22x faster (CLOSED, draft)
+- [#2](https://github.com/Shubhamver45/querynight/pull/2) — Speed up slow_03_leading_wildcard_product_match: 2.51x faster (OPEN, draft)
+- [#1](https://github.com/Shubhamver45/querynight/pull/1) — Speed up slow_03_leading_wildcard_product_match: 2.23x faster (CLOSED, draft)
 
-**Assessment:** Rejected; no qualifying optimization was demonstrated.
+## 16. Outstanding Risks
+- 2 slow query(ies) did not meet the strict >=2x speedup/equivalence gate (slow_01_correlated_customer_latest_completed_order, slow_02_function_on_order_date_with_expensive_math).
+- 4 regression check(s) reported degraded speedup.
 
-### 3. Order-date calculation query
-
-**Query:** `slow_02_function_on_order_date_with_expensive_math`
-
-- Prover attempts recorded **1.34×** and **0.94×**.
-- Neither met the 2× requirement.
-- The candidate was marked `given_up`.
-
-**Assessment:** Rejected; no qualifying optimization was demonstrated.
-
-## What went wrong
-
-1. Two query candidates did not reach the required 2× speedup despite multiple attempts.
-2. The successful product-search optimization later regressed below the threshold several times.
-3. A Tirion invocation timed out; the run logged it as a tooling failure and queued a later retry.
-4. The product-search query needed repeated repair work rather than remaining above threshold on every regression check.
-5. The log ends during a heartbeat wait after cycle 42; it does not record a graceful stop.
-
-## Recovery, safety and human control
-
-- Failed optimization branches were cleaned up after unsuccessful proofs.
-- The PR step reused existing **draft PR #3** rather than creating a duplicate.
-- No automatic merge is recorded.
-- Performance acceptance remained tied to the 2× threshold; faster-but-insufficient candidates were not counted as successful.
-- The run log is the source of truth for the measurements and outcomes in this report.
-
-## Handover: what needs attention next
-
-1. Review draft PR #3 and its proof evidence before considering any merge.
-2. Investigate why the product-search optimization repeatedly fell below 2×.
-3. Revisit the two rejected query plans; do not promote them without a fresh correctness and performance proof.
-4. Improve Tirion timeout visibility/recovery so a stalled worker is easier to distinguish from a slow one.
-5. Add an explicit run-finished event so future morning reports can distinguish a completed run from a process still waiting.
-
-## Bottom line
-
-The run demonstrated useful autonomous behavior: QueryNight found slow queries, attempted fixes, rejected optimizations that missed the performance target, detected regressions, queued repairs and avoided automatic merging.
-
-It did **not** deliver three optimized queries, nor did the successful query remain above threshold on every check. The strongest result is one query with a valid ≥2× proof and later recovery checks, alongside two honest rejections and clear evidence of remaining reliability work.
+## 17. Recommended Human Actions
+- Review open PR #2 (Speed up slow_03_leading_wildcard_product_match: 2.51x faster) and merge manually if appropriate.
+- Investigate `slow_01_correlated_customer_latest_completed_order` (speedup 1.16x below 2x gate) for composite index or schema adjustments.
+- Investigate `slow_02_function_on_order_date_with_expensive_math` (speedup 0.94x below 2x gate) for composite index or schema adjustments.

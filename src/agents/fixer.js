@@ -1,12 +1,19 @@
 import { execFileSync } from 'child_process';
-import path from 'path';
+import { promises as fs, existsSync, readFileSync } from 'fs';
 import os from 'os';
-import { promises as fs } from 'fs';
-import mysql from 'mysql2/promise';
+import path from 'path';
 
-import { promises as childFs } from 'fs';
+import { GIT } from '../bin-paths.js';
+import {
+  FAILURE_CATEGORIES,
+  assertFixerResult,
+  isModelOrToolingFailure,
+} from '../contracts.js';
+import { invokeTirionWorker } from '../tirion-worker.js';
 
-import { GIT, TIRION } from '../bin-paths.js';
+function nowIsoCompact() {
+  return new Date().toISOString().replace(/[:.]/g, '-');
+}
 
 function stripTrailingSlashes(s) {
   let out = s;
@@ -14,26 +21,27 @@ function stripTrailingSlashes(s) {
   return out;
 }
 
-function nowIsoCompact() {
-  return new Date().toISOString().replace(/[:.]/g, '-');
-}
-
-function sanitizeBranchName(s) {
-  const normalized = s
+export function sanitizeBranchName(s) {
+  const normalized = String(s ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9._/-]+/g, '-')
     .replace(/-+/g, '-');
   return stripTrailingSlashes(normalized);
 }
 
-async function listArtifactsRuns() {
-  const base = path.resolve('artifacts');
-  const entries = await fs.readdir(base, { withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+function stripSqlSemicolon(sql) {
+  const trimmed = String(sql ?? '').trim();
+  return trimmed.endsWith(';') ? trimmed.slice(0, -1) : trimmed;
+}
+
+function stripSchemaPrefixes(text, dbName = process.env.DB_NAME || 'qn_sales') {
+  const escaped = dbName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(text ?? '')
+    .replace(new RegExp('`?' + escaped + '`?\\s*\\.', 'g'), '')
+    .replace(new RegExp('\\b' + escaped + '_', 'g'), '');
 }
 
 async function resolveLatestDiagnosisArtifactPath({ queryPrefix }) {
-  // Match a queryPrefix like "slow_01" to a full query name in src/queries.
   const queriesDir = path.resolve('src/queries');
   const sqlFiles = await fs.readdir(queriesDir);
   const candidates = sqlFiles
@@ -43,443 +51,333 @@ async function resolveLatestDiagnosisArtifactPath({ queryPrefix }) {
 
   if (candidates.length !== 1) {
     throw new Error(
-      `query name ambiguity: provided "${queryPrefix}"; matched ${candidates.length} candidates: ${candidates.join(
-        ', ',
-      )}`,
+      `query name ambiguity: provided "${queryPrefix}"; matched ${candidates.length} candidates: ${candidates.join(', ')}`,
     );
   }
   const queryName = candidates[0];
 
-  const runs = await listArtifactsRuns();
-  if (runs.length === 0) {
-    throw new Error(`no artifacts runs found under ${path.resolve('artifacts')}`);
-  }
+  const base = path.resolve('artifacts');
+  const entries = await fs.readdir(base, { withFileTypes: true }).catch(() => []);
+  const runs = entries
+    .filter((e) => e.isDirectory() && !['sonarqube-evidence'].includes(e.name))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
 
-  // Artifacts subdir names are ISO-ish; lexicographic sort corresponds to time.
-  const sortedRuns = runs.sort((a, b) => a.localeCompare(b));
-
-  for (let i = sortedRuns.length - 1; i >= 0; i--) {
-    const runId = sortedRuns[i];
-    const diagPath = path.resolve('artifacts', runId, `diagnosis_${queryName}.json`);
-    try {
-      await childFs.access(diagPath);
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const runId = runs[i];
+    const diagPath = path.join(base, runId, `diagnosis_${queryName}.json`);
+    if (existsSync(diagPath)) {
       return { runId, queryName, diagnosisPath: diagPath };
-    } catch {
-      // continue
     }
   }
 
-  throw new Error(`no diagnosis found for query ${queryName} under latest artifacts/ run`);
+  throw new Error(`no diagnosis found for query ${queryName} under artifacts/<runId>`);
 }
 
-async function readJson(p) {
-  return JSON.parse(await fs.readFile(p, 'utf8'));
-}
+export function summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes }) {
+  const lines = [];
+  const explain = diagnosis?.explain_format_json ?? {};
+  const queryPlan = explain?.query_plan ?? explain?.query_block;
 
-function stripSqlSemicolon(sql) {
-  const trimmed = sql.trim();
-  if (trimmed.endsWith(';')) return trimmed.slice(0, -1);
-  return trimmed;
-}
+  lines.push(
+    `${queryName}: time_ms=${typeof diagnosis?.time_ms === 'number' ? diagnosis.time_ms : 'n/a'} row_count=${typeof diagnosis?.row_count === 'number' ? diagnosis.row_count : 'n/a'}`,
+  );
 
-async function ensureOnlyAllowedChanges({ worktreePath, allowedFilesAbs }) {
-  const allowedRel = new Set(allowedFilesAbs.map((p) => path.relative(worktreePath, p).replace(/\\/g, '/')));
+  const tableScans = Array.isArray(diagnosis?.tableScans) ? diagnosis.tableScans : [];
+  const usedIndexes = Array.isArray(diagnosis?.usedIndexes) ? diagnosis.usedIndexes : [];
+  const bottlenecks = Array.isArray(diagnosis?.bottlenecks) ? diagnosis.bottlenecks : [];
 
-  const diffNameOut = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    
-  });
-
-  const changed = diffNameOut
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const disallowed = changed.filter((f) => !allowedRel.has(f));
-  if (disallowed.length === 0) return { changed, disallowed: [] };
-
-  // Revert disallowed files back to HEAD.
-  for (const f of disallowed) {
-    execFileSync(GIT, ['-C', worktreePath, 'checkout', '--', f], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'ignore', 'ignore'],
-      
-    });
+  if (tableScans.length > 0) {
+    lines.push(
+      `Table scans: ${tableScans
+        .slice(0, 3)
+        .map((s) => `${stripSchemaPrefixes(s.table)}${typeof s.estimated_rows === 'number' ? `(~${Math.round(s.estimated_rows)})` : ''}`)
+        .join(', ')}`,
+    );
+  } else {
+    lines.push(`Explain root keys: ${queryPlan ? Object.keys(queryPlan).slice(0, 4).join(', ') : 'n/a'}`);
   }
 
-  // Recompute after revert.
-  const diffNameOut2 = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    
-  });
-  const changed2 = diffNameOut2
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return { changed: changed2, disallowed };
+  lines.push(
+    `Indexes used: ${
+      usedIndexes.length
+        ? usedIndexes.slice(0, 4).map((i) => `${stripSchemaPrefixes(i.index)} on ${stripSchemaPrefixes(i.table)}`).join(', ')
+        : 'none/full scan'
+    }`,
+  );
+
+  if (tableIndexes && typeof tableIndexes === 'object') {
+    const existParts = [];
+    for (const t of Object.keys(tableIndexes).slice(0, 5)) {
+      const rows = tableIndexes[t];
+      if (!Array.isArray(rows) || rows.length === 0) continue;
+      const keyNames = [...new Set(rows.map((r) => r.Key_name).filter(Boolean))].slice(0, 6);
+      existParts.push(`${stripSchemaPrefixes(t)}=[${keyNames.join(', ')}]`);
+    }
+    lines.push(`Existing indexes: ${existParts.join('; ') || 'n/a'}`);
+  }
+
+  if (bottlenecks.length > 0) {
+    lines.push(`Bottlenecks: ${bottlenecks.slice(0, 4).map((b) => b.kind).join(', ')}`);
+  }
+
+  return lines.slice(0, 8);
 }
 
-export function createFixerAgent({ repoRoot, queryPrefix, extraPrompt = '' }) {
+function getWorktreeChangedFiles(worktreePath) {
+  const porcelain = execFileSync(GIT, ['-C', worktreePath, 'status', '--porcelain'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return String(porcelain ?? '')
+    .split(/\r?\n/)
+    .filter((line) => line.length >= 4)
+    .filter((line) => !line.includes('.tirion-session') && !line.endsWith('node_modules'))
+    .map((line) => {
+      const rawPath = line.slice(3).trim();
+      const arrowIdx = rawPath.indexOf(' -> ');
+      return arrowIdx === -1 ? rawPath : rawPath.slice(arrowIdx + 4).trim();
+    })
+    .filter(Boolean);
+}
+
+function enforceAllowedWorktreeFiles({ worktreePath, queryName, baseRef = 'HEAD' }) {
+  const allowedSql = path.posix.join('src/queries', `${queryName}.sql`);
+  const allChanged = getWorktreeChangedFiles(worktreePath);
+
+  const forwardMigrations = allChanged
+    .filter((f) => f.startsWith('migrations/') && f.endsWith('.sql') && !f.includes('rollback'))
+    .slice(0, 1);
+  const rollbackMigrations = allChanged
+    .filter((f) => f.startsWith('migrations/') && f.endsWith('.sql') && f.includes('rollback'))
+    .slice(0, 1);
+
+  const allowedSet = new Set([allowedSql, ...forwardMigrations, ...rollbackMigrations]);
+
+  for (const fileRel of allChanged) {
+    if (!allowedSet.has(fileRel)) {
+      try {
+        execFileSync(GIT, ['-C', worktreePath, 'checkout', '--', fileRel], {
+          stdio: ['ignore', 'ignore', 'ignore'],
+        });
+      } catch {
+        execFileSync(GIT, ['-C', worktreePath, 'clean', '-fd', '--', fileRel], {
+          stdio: ['ignore', 'ignore', 'ignore'],
+        });
+      }
+    }
+  }
+
+  const keptFiles = getWorktreeChangedFiles(worktreePath);
+  let aheadCommits = 0;
+  try {
+    const headAheadRaw = execFileSync(GIT, ['-C', worktreePath, 'rev-list', '--count', `${baseRef}..HEAD`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    aheadCommits = Number.isFinite(Number(headAheadRaw)) ? Number(headAheadRaw) : 0;
+  } catch {
+    aheadCommits = 0;
+  }
+
+  return {
+    keptFiles,
+    allowedSql,
+    forwardMigrations: keptFiles.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql') && !f.includes('rollback')),
+    rollbackMigrations: keptFiles.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql') && f.includes('rollback')),
+    noDiff: keptFiles.length === 0 && aheadCommits === 0,
+  };
+}
+
+function cleanupWorktreeAndBranch({ repoRootAbs, worktreePath, branchName, deleteBranch = false }) {
+  if (worktreePath && existsSync(worktreePath)) {
+    try {
+      execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'remove', '--force', worktreePath], {
+        stdio: ['ignore', 'ignore', 'ignore'],
+      });
+    } catch {
+      // ignore
+    }
+  }
+  if (deleteBranch && branchName) {
+    try {
+      execFileSync(GIT, ['-C', repoRootAbs, 'branch', '-D', branchName], {
+        stdio: ['ignore', 'ignore', 'ignore'],
+      });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function createFixerAgent({
+  repoRoot = process.cwd(),
+  queryPrefix,
+  extraPrompt = '',
+  runId = 'ad-hoc',
+  cycleId = 'cycle-1',
+  attempt = 1,
+  tirionRunner,
+} = {}) {
   return {
     name: 'fixer',
-    duty: 'Create a branch in a separate worktree and use tirion --prompt to optimize one slow query.',
+    duty: 'Create an isolated git branch/worktree and use tirion --prompt to optimize one slow query with optional index & rollback migrations.',
     main: async (ctx) => {
       const repoRootAbs = path.resolve(repoRoot);
-
       const { runId: diagnosisRunId, queryName, diagnosisPath } = await resolveLatestDiagnosisArtifactPath({
         queryPrefix,
       });
+      const diagnosis = JSON.parse(await fs.readFile(diagnosisPath, 'utf8'));
 
-      const diagnosis = await readJson(diagnosisPath);
-
-      const sqlFile = path.resolve('src/queries', `${queryName}.sql`);
+      const sqlFile = path.resolve(repoRootAbs, 'src/queries', `${queryName}.sql`);
       const sqlCurrent = stripSqlSemicolon(await fs.readFile(sqlFile, 'utf8'));
 
-      const timestamp = nowIsoCompact();
-      const branchNameRaw = `fixer/${queryPrefix}-${timestamp}`;
-      const branchName = sanitizeBranchName(branchNameRaw);
-
-      const worktreePath = path.join(ctx.workspace.rootDir, `worktree-${timestamp}`);
-      await fs.mkdir(worktreePath, { recursive: true });
-
-      // Create worktree with a new branch.
-      // Use the repo root, but write worktree under ctx.workspace.rootDir (outside repo folder).
-      execFileSync(
-        GIT,
-        ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, 'HEAD'],
-        { stdio: ['ignore', 'ignore', 'ignore'],  },
-      );
-
-      const allowedFiles = [];
-      allowedFiles.push(path.join(worktreePath, 'src', 'queries', `${queryName}.sql`));
-
-      // If the migration directory exists (it may not), allow exactly one migration file.
-      const migrationsDir = path.join(worktreePath, 'migrations');
-      allowedFiles.push(migrationsDir); // directory itself not used; file-level allowlist checked below
-
-      // tirion prompt: force edits to only the query file + optional single migration.
-      function stripSchemaPrefixes(text) {
-        return String(text ?? '')
-          // qn_sales.orders / `qn_sales`.`orders`
-          .replace(/`?qn_sales`?\s*\./g, '')
-          // Just in case: qn_sales_ prefix patterns (rare)
-          .replace(/\bqn_sales_/g, '');
-      }
-
-      function summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes }) {
-        const lines = [];
-
-        const explain = diagnosis?.explain_format_json ?? {};
-        const queryPlan = explain?.query_plan;
-        const explainTime = diagnosis?.time_ms;
-        const rowCount = diagnosis?.row_count;
-
-        lines.push(
-          `${queryName}: time_ms=${typeof explainTime === 'number' ? explainTime : 'n/a'} row_count=${typeof rowCount === 'number' ? rowCount : 'n/a'}`,
-        );
-
-        const tableScans = [];
-        const usedIndexes = [];
-        const dependentSubqueries = [];
-
-        const seenScan = new Set();
-        const seenIndex = new Set();
-
-        const walk = (node) => {
-          if (!node) return;
-          if (Array.isArray(node)) {
-            for (const x of node) walk(x);
-            return;
-          }
-          if (typeof node !== 'object') return;
-
-          const op = node.operation;
-          if (typeof op === 'string') {
-            const scanM = /Table scan on\s+([^\s]+)/i.exec(op);
-            if (scanM && node.table_name) {
-              const t = String(node.table_name);
-              const key = `scan:${t}`;
-              if (!seenScan.has(key)) {
-                seenScan.add(key);
-                tableScans.push({ table: t, estimated_rows: node.estimated_rows });
-              }
-            }
-
-            const isIndex = typeof node.index_name === 'string' && /Index/i.test(op);
-            if (isIndex && node.index_name && node.table_name) {
-              const idx = String(node.index_name);
-              const t = String(node.table_name);
-              const key = `idx:${idx}`;
-              if (!seenIndex.has(key)) {
-                seenIndex.add(key);
-                usedIndexes.push({ index: idx, table: t, estimated_rows: node.estimated_rows });
-              }
-            }
-          }
-
-          if (node.dependent === true) {
-            const heading = node.heading || node.operation;
-            if (heading) dependentSubqueries.push(String(heading));
-          }
-
-          if (node.inputs) walk(node.inputs);
-          if (node.input) walk(node.input);
-        };
-
-        walk(queryPlan);
-
-        const compactTop = (arr, n) => arr.slice(0, n);
-
-        const scanParts = compactTop(tableScans, 3).map((s) => {
-          const est = typeof s.estimated_rows === 'number' ? `~${Math.round(s.estimated_rows)}` : '';
-          return `${stripSchemaPrefixes(s.table)}${est ? `(${est})` : ''}`;
-        });
-        lines.push(`Table scans: ${scanParts.length ? scanParts.join(', ') : 'n/a'}`);
-
-        const idxParts = compactTop(usedIndexes, 4).map((i) => {
-          const est = typeof i.estimated_rows === 'number' ? `~${Math.round(i.estimated_rows)}` : '';
-          return `${stripSchemaPrefixes(i.index)} on ${stripSchemaPrefixes(i.table)}${est ? `(${est})` : ''}`;
-        });
-        lines.push(`Indexes used: ${idxParts.length ? idxParts.join(', ') : 'n/a'}`);
-
-        // Indexes that exist (from Doctor's table_indexes.json)
-        const existParts = [];
-        const idxByTable = tableIndexes && typeof tableIndexes === 'object' ? tableIndexes : {};
-        for (const t of Object.keys(idxByTable).slice(0, 3)) {
-          const rows = idxByTable[t];
-          if (!Array.isArray(rows) || rows.length === 0) continue;
-          const keyNames = [...new Set(rows.map((r) => r.Key_name).filter(Boolean))].slice(0, 6);
-          existParts.push(`${stripSchemaPrefixes(t)}=[${keyNames.join(', ')}]`);
-        }
-        lines.push(
-          `Indexes exist (sample): ${existParts.length ? existParts.join('; ') : 'n/a'}`,
-        );
-
-        const depParts = [...new Set(dependentSubqueries)].slice(0, 3).map((d) => stripSchemaPrefixes(d));
-        lines.push(`Dependent subqueries: ${depParts.length ? depParts.join(' | ') : 'n/a'}`);
-
-        // Ensure <=8 lines (fits prompt constraint).
-        return lines.slice(0, 8);
-      }
-
-      // Load table index inventory produced by Doctor (optional).
-      let tableIndexes = undefined;
+      let tableIndexes;
       try {
-        const tableIndexesPath = path.resolve('artifacts', diagnosisRunId, 'table_indexes.json');
-        if (fs.existsSync(tableIndexesPath)) {
-          tableIndexes = JSON.parse(fs.readFileSync(tableIndexesPath, 'utf8'));
-        }
+        const tiPath = path.resolve('artifacts', diagnosisRunId, 'table_indexes.json');
+        if (existsSync(tiPath)) tableIndexes = JSON.parse(readFileSync(tiPath, 'utf8'));
       } catch {
         tableIndexes = undefined;
       }
 
-      const diagnosisSummaryLines = summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes });
-      const diagnosisSummary = diagnosisSummaryLines.map((l) => stripSchemaPrefixes(l)).join('\n');
-
-      const sqlCurrentStripped = stripSchemaPrefixes(sqlCurrent);
+      const dbName = process.env.DB_NAME || 'qn_sales';
+      const diagnosisSummary = summarizeDiagnosisToLines({ queryName, diagnosis, tableIndexes }).join('\n');
 
       const prompt = [
-        `Rewrite the SQL in "src/queries/${queryName}.sql" so it returns IDENTICAL rows in IDENTICAL ORDER and is at least 2x faster.`,
-        `Allowed files: "src/queries/${queryName}.sql" and optionally exactly one file under "migrations/" containing only CREATE INDEX statements (never "IF NOT EXISTS").`,
+        `Rewrite the SQL in "src/queries/${queryName}.sql" so it returns IDENTICAL rows (respecting ORDER BY when present) and is at least 2x faster.`,
+        `Allowed files:`,
+        `- "src/queries/${queryName}.sql"`,
+        `- Optional forward migration under "migrations/" containing ONLY CREATE INDEX statements (never use "IF NOT EXISTS" - MySQL rejects it).`,
+        `- Optional rollback migration under "migrations/" with "_rollback.sql" suffix containing matching DROP INDEX statements.`,
         `Rules:`,
-        `1) Never prefix table names with a database name (no qn_sales.); use unqualified tables only.`,
-        `2) ORDER BY must be deterministic; if you change it, end with a unique tie-breaker column.`,
-        `3) Select the same result columns in the same order as the current query.`,
-        `4) Do not run migrations, do not run any SQL/tests, and stop immediately after making the edits.`,
-        `5) Prefer composite indexes and grouped JOINs or window functions over correlated subqueries.`,
-        `6) For slow queries, add exactly one migration file in migrations/ containing CREATE INDEX statements for the join, filter and ORDER BY columns (composite indexes, for example orders(customer_id, status, order_date)), because a rewrite alone rarely reaches 2x.`,
+        `1) Never prefix table names with a database name (no ${dbName}.); use unqualified tables only.`,
+        `2) Preserve NULL vs empty-string distinction, column names/order, duplicate rows, and deterministic ORDER BY.`,
+        `3) Do NOT run npm scripts, tests, migrations, or SQL commands; stop immediately once file edits are saved.`,
+        `4) Prefer sargable date ranges (e.g. >= MAKEDATE(YEAR(NOW()), 1) AND < MAKEDATE(YEAR(NOW()) + 1, 1)), derived tables / window functions (ROW_NUMBER() OVER ...), and covering composite indexes over correlated subqueries.`,
         `Current SQL:`,
-        `${sqlCurrentStripped};`,
-        `Doctor summary (<=8 lines; no raw EXPLAIN JSON): runId=${diagnosisRunId}`,
+        `${stripSchemaPrefixes(sqlCurrent, dbName)};`,
+        `Doctor summary (runId=${diagnosisRunId}):`,
         diagnosisSummary,
-        ...(extraPrompt ? [``, `Retry context (must address):`, stripSchemaPrefixes(extraPrompt)] : []),
+        ...(extraPrompt ? ['', 'Retry context (must address):', stripSchemaPrefixes(extraPrompt, dbName)] : []),
       ].join('\n');
 
-      // Run tirion headlessly inside the new worktree.
-      // Capture output to keep our own output minimal; throw on non-zero.
+      const timestamp = nowIsoCompact();
+      const branchName = sanitizeBranchName(`fixer/${queryPrefix}-${timestamp}`);
+      const workspaceRoot = ctx?.workspace?.rootDir || path.join(os.tmpdir(), 'querynight-worktrees');
+      const worktreePath = path.join(workspaceRoot, `worktree-${timestamp}`);
+      await fs.mkdir(worktreePath, { recursive: true });
+
+      const baseSha = execFileSync(GIT, ['-C', repoRootAbs, 'rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+
+      execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, baseSha], {
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+
+      const rootModules = path.join(repoRootAbs, 'node_modules');
+      const worktreeModules = path.join(worktreePath, 'node_modules');
+      if (existsSync(rootModules) && !existsSync(worktreeModules)) {
+        await fs.symlink(rootModules, worktreeModules, 'dir').catch(() => {});
+      }
+
       const sessionDir = path.join(worktreePath, '.tirion-session');
       await fs.mkdir(sessionDir, { recursive: true });
 
-      const tirionArgs = [
-        '--access',
-        'workspace',
-        '--prompt',
-        prompt,
-        '--no-subagents',
-        '--shell-sandbox',
-        'off',
-        '--session-storage-dir',
-        sessionDir,
-        '--no-memory-auto-save',
-      ];
-
-      const execOpts = {
-        cwd: worktreePath,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        encoding: 'utf8',
-        
-      };
-
-      // Use execFileSync via Node so we don't rely on ctx.exec sandbox path semantics.
-      // eslint-disable-next-line no-undef
-      // Add an 8-minute timeout: if it stalls, kill it, log, and return a tooling failure.
-      execOpts.timeout = 8 * 60 * 1000;
-      let tirionExitCode = 0;
-      let tirionStdout = '';
-
+      let verifiedDiff = null;
       try {
-        tirionStdout = execFileSync(TIRION, tirionArgs, execOpts);
-        tirionExitCode = 0;
-      } catch (e) {
-        const code = e?.code;
-        if (code === 'ETIMEDOUT') {
-          console.log('tirion timeout');
-          return { status: 'failed', step: 'tooling_failure', error: 'tirion timeout' };
-        }
-        // If tirion fails, rethrow with captured stderr when available.
-        const stderr = e?.stderr?.toString?.() ?? '';
-        throw new Error(`tirion --prompt failed: ${e.message}${stderr ? `\n${stderr}` : ''}`);
-      }
+        const workerRes = await invokeTirionWorker({
+          prompt,
+          cwd: worktreePath,
+          sessionDir,
+          runId,
+          cycleId,
+          queryName,
+          attempt,
+          branchName,
+          execRunner: tirionRunner,
+          verifyDiff: async () => {
+            verifiedDiff = enforceAllowedWorktreeFiles({ worktreePath, queryName, baseRef: baseSha });
+            return verifiedDiff;
+          },
+        });
 
-      // Enforce allowed changes: only src/queries file and at most one migrations file.
-      const changedRel = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        
-      })
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const allowedQueryRel = path.posix.join('src/queries', `${queryName}.sql`);
-
-      const migrationFiles = changedRel.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql'));
-      const extraMigrations = migrationFiles.slice(1);
-
-      // Revert disallowed files.
-      const allowedRelSet = new Set([allowedQueryRel, ...migrationFiles.slice(0, 1)]);
-      for (const f of changedRel) {
-        if (!allowedRelSet.has(f)) {
-          execFileSync(GIT, ['-C', worktreePath, 'checkout', '--', f], {
-            encoding: 'utf8',
-            stdio: ['ignore', 'ignore', 'ignore'],
-            
+        if (!workerRes.ok) {
+          cleanupWorktreeAndBranch({ repoRootAbs, worktreePath, branchName, deleteBranch: true });
+          const category = workerRes.errorCategory ?? FAILURE_CATEGORIES.TOOL_EXECUTION_ERROR;
+          const legacyStep =
+            category === FAILURE_CATEGORIES.NO_OPTIMIZATION_DIFF || isModelOrToolingFailure(category)
+              ? 'tooling_failure'
+              : 'failed';
+          return assertFixerResult({
+            status: 'failed',
+            step: legacyStep,
+            errorCategory: category,
+            error: workerRes.error,
+            requestId: workerRes.requestId,
+            durationMs: workerRes.durationMs,
+            exitCode: workerRes.exitCode,
+            costUsd: workerRes.costUsd,
+            queryName,
           });
         }
-      }
 
-      // After potential reverts, enforce again and locate the final migration (if any).
-      const finalChanged = execFileSync(GIT, ['-C', worktreePath, 'diff', '--name-only'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        
-      })
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+        const changes = verifiedDiff ?? enforceAllowedWorktreeFiles({ worktreePath, queryName });
+        if (changes.keptFiles.length === 0) {
+          cleanupWorktreeAndBranch({ repoRootAbs, worktreePath, branchName, deleteBranch: true });
+          return assertFixerResult({
+            status: 'failed',
+            step: 'tooling_failure',
+            errorCategory: FAILURE_CATEGORIES.NO_OPTIMIZATION_DIFF,
+            error: 'Tirion produced no allowed SQL/migration changes',
+            requestId: workerRes.requestId,
+            durationMs: workerRes.durationMs,
+            exitCode: workerRes.exitCode,
+            costUsd: workerRes.costUsd,
+            queryName,
+          });
+        }
 
-      const finalMigrationFiles = finalChanged.filter((f) => f.startsWith('migrations/') && f.endsWith('.sql'));
+        execFileSync(GIT, ['-C', worktreePath, 'add', ...changes.keptFiles], {
+          stdio: ['ignore', 'ignore', 'pipe'],
+        });
+        execFileSync(GIT, ['-C', worktreePath, 'commit', '-m', `fix: optimize ${queryName}`], {
+          stdio: ['ignore', 'ignore', 'pipe'],
+        });
 
-      // If Tirion produced no net changes, treat as a retryable tooling failure.
-      // Declare “no diff” only when BOTH:
-      //  1) worktree has no uncommitted changes (ignoring .tirion-session), and
-      //  2) the branch has no commits ahead of main.
-      const worktreeStatusPorcelain = execFileSync(GIT, ['-C', worktreePath, 'status', '--porcelain'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      const worktreeStatusLines = String(worktreeStatusPorcelain ?? '')
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .filter((line) => !line.includes('.tirion-session'));
-      const worktreeClean = worktreeStatusLines.length === 0;
-
-      const aheadCountRaw = execFileSync(
-        GIT,
-        ['-C', repoRootAbs, 'rev-list', '--count', `main..${branchName}`],
-        {
+        const diff = execFileSync(GIT, ['-C', worktreePath, 'diff', 'HEAD~1', 'HEAD', '--'], {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore'],
-        },
-      );
-      const aheadCount = Number(String(aheadCountRaw ?? '').trim());
-      const branchNoCommitsAheadOfMain = !Number.isFinite(aheadCount) ? false : aheadCount === 0;
+        });
 
-      if (worktreeClean && branchNoCommitsAheadOfMain) {
-        const redactPotentialSecrets = (text) =>
-          String(text ?? '')
-            // Common secret-ish patterns; keep conservative.
-            .replace(/\b(token|secret|password|api[_-]?key)\b\s*[:=]\s*[^\s]+/gi, '$1=[REDACTED]');
+        cleanupWorktreeAndBranch({ repoRootAbs, worktreePath, branchName, deleteBranch: false });
 
-        const lastLines = String(tirionStdout ?? '')
-          .split(/\r?\n/)
-          .slice(-15)
-          .join('\n');
-
-        console.log(
-          `TOOLING FAILURE no diff tirionExitCode=${tirionExitCode}\n${redactPotentialSecrets(lastLines)}`,
-        );
-
-        try {
-          execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'remove', '--force', worktreePath], {
-            encoding: 'utf8',
-            stdio: ['ignore', 'ignore', 'ignore'],
-          });
-        } catch {
-          // ignore
-        }
-
-        try {
-          execFileSync(GIT, ['-C', repoRootAbs, 'branch', '-D', branchName], {
-            encoding: 'utf8',
-            stdio: ['ignore', 'ignore', 'ignore'],
-          });
-        } catch {
-          // ignore
-        }
-
-        return { status: 'failed', step: 'tooling_failure', error: 'TOOLING FAILURE no diff' };
-      }
-
-      // Stage and commit.
-      execFileSync(GIT, ['-C', worktreePath, 'add', 'src/queries/' + `${queryName}.sql`], {
-        stdio: ['ignore', 'ignore', 'ignore'],
-        
-      });
-      if (finalMigrationFiles.length > 0) {
-        execFileSync(GIT, ['-C', worktreePath, 'add', ...finalMigrationFiles], {
-          stdio: ['ignore', 'ignore', 'ignore'],
-          
+        return assertFixerResult({
+          status: 'succeeded',
+          branchName,
+          queryName,
+          diagnosisRunId,
+          diff,
+          changedFiles: changes.keptFiles,
+          migrationFiles: changes.forwardMigrations,
+          rollbackFiles: changes.rollbackMigrations,
+          requestId: workerRes.requestId,
+          durationMs: workerRes.durationMs,
+          exitCode: workerRes.exitCode,
+          costUsd: workerRes.costUsd,
+          replayed: workerRes.replayed,
+        });
+      } catch (err) {
+        cleanupWorktreeAndBranch({ repoRootAbs, worktreePath, branchName, deleteBranch: true });
+        return assertFixerResult({
+          status: 'failed',
+          step: 'tooling_failure',
+          errorCategory: FAILURE_CATEGORIES.TOOL_EXECUTION_ERROR,
+          error: err instanceof Error ? err.message : String(err),
+          queryName,
         });
       }
-
-      // Commit only if there are staged changes.
-      const statusPorcelain = execFileSync(GIT, ['-C', worktreePath, 'status', '--porcelain'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        
-      }).trim();
-
-      if (!statusPorcelain) {
-        throw new Error('tirion produced no allowed changes; refusing to commit');
-      }
-
-      execFileSync(GIT, ['-C', worktreePath, 'commit', '-m', `fix: optimize ${queryName}`], {
-        stdio: ['ignore', 'ignore', 'ignore'],
-        
-      });
-
-      // Produce diff (between parent and HEAD) for output.
-      const diff = execFileSync(GIT, ['-C', worktreePath, 'diff', 'HEAD~1', 'HEAD', '--'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        
-      });
-
-      return { branchName, queryName, diagnosisRunId, diff };
     },
   };
 }

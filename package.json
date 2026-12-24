@@ -13,7 +13,9 @@
     "fixprove": "node src/fixprove.js",
     "pr": "node src/pr.js",
     "night": "node src/night.js",
-    "report": "node src/report.js"
+    "report": "node src/report.js",
+    "dashboard": "node src/dashboard.js",
+    "test": "node --test --test-timeout=20000 tests/omega-idempotency.test.mjs tests/omega-resume.test.mjs tests/querynight-core.test.mjs"
   },
   "keywords": [
     "mysql",

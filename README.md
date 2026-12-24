@@ -185,7 +185,11 @@ See full machine-generated [`artifacts/morning-report.md`](artifacts/morning-rep
 ## 16. Runtime Dashboard & Visuals
 Run `npm run dashboard` and open `http://127.0.0.1:4320` (and `/api/status` for JSON telemetry). The dashboard computes live KPIs directly from persisted logs, Omega `FileWorkflowRunStore`, `runs/tirion-audit.jsonl`, `runs/state.json`, and `artifacts/sonarqube-evidence/evidence-report.json` with zero placeholder/sample data.
 
-*(Screenshot placeholder: attach local dashboard & morning-report captures before final hackathon submission upload.)*
+### Live Runtime Dashboard
+![QueryNight Live Runtime Dashboard](docs/screenshots/runtime-dashboard.png)
+
+### Morning Report
+![QueryNight Morning Report](docs/screenshots/morning-report.png)
 
 ---
 

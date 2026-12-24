@@ -132,7 +132,7 @@ function getWorktreeChangedFiles(worktreePath) {
   return String(porcelain ?? '')
     .split(/\r?\n/)
     .filter((line) => line.length >= 4)
-    .filter((line) => !line.includes('.tirion-session'))
+    .filter((line) => !line.includes('.tirion-session') && !line.endsWith('node_modules'))
     .map((line) => {
       const rawPath = line.slice(3).trim();
       const arrowIdx = rawPath.indexOf(' -> ');
@@ -252,8 +252,8 @@ export function createFixerAgent({
         `Rules:`,
         `1) Never prefix table names with a database name (no ${dbName}.); use unqualified tables only.`,
         `2) Preserve NULL vs empty-string distinction, column names/order, duplicate rows, and deterministic ORDER BY.`,
-        `3) Do NOT run SQL/migrations or unrelated edits; stop immediately once edits are saved.`,
-        `4) Prefer sargable date/range predicates, derived tables / CTE pre-aggregation, window functions, and composite indexes over correlated subqueries.`,
+        `3) Do NOT run npm scripts, tests, migrations, or SQL commands; stop immediately once file edits are saved.`,
+        `4) Prefer sargable date ranges (e.g. >= MAKEDATE(YEAR(NOW()), 1) AND < MAKEDATE(YEAR(NOW()) + 1, 1)), derived tables / window functions (ROW_NUMBER() OVER ...), and covering composite indexes over correlated subqueries.`,
         `Current SQL:`,
         `${stripSchemaPrefixes(sqlCurrent, dbName)};`,
         `Doctor summary (runId=${diagnosisRunId}):`,
@@ -275,6 +275,12 @@ export function createFixerAgent({
       execFileSync(GIT, ['-C', repoRootAbs, 'worktree', 'add', '-b', branchName, worktreePath, baseSha], {
         stdio: ['ignore', 'ignore', 'pipe'],
       });
+
+      const rootModules = path.join(repoRootAbs, 'node_modules');
+      const worktreeModules = path.join(worktreePath, 'node_modules');
+      if (existsSync(rootModules) && !existsSync(worktreeModules)) {
+        await fs.symlink(rootModules, worktreeModules, 'dir').catch(() => {});
+      }
 
       const sessionDir = path.join(worktreePath, '.tirion-session');
       await fs.mkdir(sessionDir, { recursive: true });

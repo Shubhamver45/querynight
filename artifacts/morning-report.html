@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>QueryNight Morning Report</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; color: #111827; max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    h2 { font-size: 15px; margin-top: 20px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+    .meta { color: #4b5563; font-size: 13px; margin-bottom: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; background: #f9fafb; }
+    .card .lbl { font-size: 12px; color: #6b7280; }
+    .card .val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+    th { background: #f3f4f6; }
+  </style>
+</head>
+<body>
+  <h1>QUERYNIGHT — NIGHT SHIFT MORNING REPORT</h1>
+  <div class="meta">Run: <code>run-2-night-shift.log</code> | Start: 2026-12-22T12:20:31.178Z | End: 2026-12-23T03:26:56.255Z | Duration: 15h 6m 25s</div>
+  <div class="kpis">
+    <div class="card"><div class="lbl">Cycles</div><div class="val">42</div></div>
+    <div class="card"><div class="lbl">Optimized</div><div class="val">1</div></div>
+    <div class="card"><div class="lbl">Rejected</div><div class="val">2</div></div>
+    <div class="card"><div class="lbl">SonarQube Gate</div><div class="val">OK</div></div>
+  </div>
+  <h2>Queries Optimized Successfully</h2>
+  <table><thead><tr><th>Query</th><th>Baseline</th><th>New</th><th>Speedup</th></tr></thead><tbody><tr><td>slow_03_leading_wildcard_product_match</td><td>760 ms</td><td>349 ms</td><td><b>2.18x</b></td></tr></tbody></table>
+  <h2>Queries Rejected</h2>
+  <ul><li><code>slow_01_correlated_customer_latest_completed_order</code> — speedup 1.16x below 2x gate</li><li><code>slow_02_function_on_order_date_with_expensive_math</code> — speedup 0.94x below 2x gate</li></ul>
+  <h2>Omega Recovery Events</h2>
+  <ul><li>None</li></ul>
+</body>
+</html>

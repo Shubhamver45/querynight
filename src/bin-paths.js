@@ -1,39 +1,58 @@
 import fs from 'fs';
 import path from 'path';
 
+const FIXED_SAFE_BIN_DIRS = [
+  '/usr/bin',
+  '/bin',
+  '/usr/local/bin',
+  '/opt/homebrew/bin',
+];
+
 function isAbsolute(p) {
   return typeof p === 'string' && p.startsWith('/');
 }
 
-function resolveFromEnv(envName) {
+function isExecutableFile(fullPath) {
+  try {
+    const st = fs.statSync(fullPath);
+    return st.isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function resolveFromEnv(envName) {
   const v = process.env[envName];
   if (!v) return undefined;
   return isAbsolute(v) ? v : undefined;
 }
 
-function findOnPath(exe) {
-  const envPath = process.env.PATH || '';
-  const dirs = envPath.split(':').filter(Boolean);
+export function findExecutable(exe, extraDirs = []) {
+  const pathDirs = (process.env.PATH || '').split(':').filter(Boolean);
+  const dirs = [...new Set([...FIXED_SAFE_BIN_DIRS, ...extraDirs, ...pathDirs])];
   for (const d of dirs) {
+    if (!isAbsolute(d)) continue;
     const full = path.join(d, exe);
-    try {
-      const st = fs.statSync(full);
-      if (st.isFile()) return full;
-    } catch {
-      // ignore
-    }
+    if (isExecutableFile(full)) return full;
   }
   return undefined;
 }
 
-const GIT = resolveFromEnv('QN_GIT') ?? '/usr/bin/git';
-const GH = resolveFromEnv('QN_GH') ?? findOnPath('gh');
-const TIRION = resolveFromEnv('QN_TIRION') ?? findOnPath('tirion');
-const NODE = process.execPath;
-const NPM = resolveFromEnv('QN_NPM') ?? findOnPath('npm');
+export function resolveBinary(envName, exeName) {
+  return resolveFromEnv(envName) ?? findExecutable(exeName);
+}
 
-if (!GH) throw new Error('Could not resolve `gh` executable path; set QN_GH=/absolute/path');
-if (!TIRION) throw new Error('Could not resolve `tirion` executable path; set QN_TIRION=/absolute/path');
-if (!NPM) throw new Error('Could not resolve `npm` executable path; set QN_NPM=/absolute/path');
+export function requireBinary(resolvedPath, name, envHint) {
+  if (!resolvedPath) {
+    throw new Error(`Could not resolve \`${name}\` executable path; set ${envHint}=/absolute/path`);
+  }
+  return resolvedPath;
+}
+
+const GIT = resolveBinary('QN_GIT', 'git') ?? '/usr/bin/git';
+const GH = resolveBinary('QN_GH', 'gh');
+const TIRION = resolveBinary('QN_TIRION', 'tirion');
+const NODE = process.execPath;
+const NPM = resolveBinary('QN_NPM', 'npm');
 
 export { GIT, GH, TIRION, NODE, NPM };

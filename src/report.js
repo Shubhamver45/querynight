@@ -1,12 +1,10 @@
-import path from 'path';
-import fs from 'fs';
 import { execFileSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { pathToFileURL } from 'url';
 
 import { GH } from './bin-paths.js';
-
-const STATE_PATH = path.resolve('runs', 'state.json');
-const ARTIFACTS_DIR = path.resolve('artifacts');
-const REPORT_PATH = path.join(ARTIFACTS_DIR, 'morning-report.html');
+import { readTirionAuditRecords } from './tirion-worker.js';
 
 function safeJsonParse(raw) {
   try {
@@ -16,8 +14,17 @@ function safeJsonParse(raw) {
   }
 }
 
+function readJsonSafe(p) {
+  try {
+    if (!fs.existsSync(p)) return undefined;
+    return safeJsonParse(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
 function htmlEscape(s) {
-  return String(s)
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -25,10 +32,9 @@ function htmlEscape(s) {
     .replace(/'/g, '&#039;');
 }
 
-function formatMs(ms) {
-  const n = Math.round(ms);
-  if (!Number.isFinite(n)) return 'n/a';
-  const sec = Math.max(0, Math.floor(n / 1000));
+export function formatDurationMs(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return 'n/a';
+  const sec = Math.floor(ms / 1000);
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
@@ -37,463 +43,617 @@ function formatMs(ms) {
   return `${s}s`;
 }
 
-function readJsonOrEmpty(p) {
-  try {
-    const raw = fs.readFileSync(p, 'utf8');
-    return safeJsonParse(raw) ?? {};
-  } catch {
-    return {};
-  }
+function fmtNumOrNa(n, suffix = '') {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 'n/a';
+  return `${n}${suffix}`;
 }
 
-function ghJson(args) {
-  const out = execFileSync(GH, args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const trimmed = out && out.trim ? out.trim() : '';
-  return trimmed ? safeJsonParse(trimmed) : undefined;
-}
-
-function gh(args) {
-  return execFileSync(GH, args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-}
-
-function parseIsoMs(line) {
-  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)/.exec(line);
-  if (!m) return undefined;
-  const t = new Date(m[1]).getTime();
-  return Number.isFinite(t) ? t : undefined;
-}
-
-function readNightLogs() {
-  const runsDir = path.resolve('runs');
-  let entries = [];
-  try {
-    entries = fs.readdirSync(runsDir);
-  } catch {
-    return [];
-  }
-  return entries
+export function discoverLogFiles(runsDir = path.resolve('runs')) {
+  if (!fs.existsSync(runsDir)) return [];
+  const entries = fs.readdirSync(runsDir);
+  const nightLogs = entries
     .filter((f) => /^night-.*\.log$/.test(f))
     .sort((a, b) => a.localeCompare(b))
     .map((f) => path.join(runsDir, f));
+  if (nightLogs.length > 0) return nightLogs;
+
+  const fallback = path.join(runsDir, 'run-2-night-shift.log');
+  return fs.existsSync(fallback) ? [fallback] : [];
 }
 
-function findSonarQubeResultForPr(prNumber) {
-  try {
-    const checks = ghJson([
-      'pr',
-      'checks',
-      String(prNumber),
-      '--json',
-      'name,bucket,state,workflow,completedAt,description,conclusion',
-      '--limit',
-      '200',
-    ]);
+/**
+ * Parses real persisted QueryNight log output into structured run telemetry.
+ */
+export function parseNightLogText(rawText) {
+  const lines = String(rawText ?? '').split(/\r?\n/).filter(Boolean);
+  let startTs = null;
+  let endTs = null;
+  let activeQuery = null;
 
-    if (!Array.isArray(checks)) return undefined;
+  const cycleIds = new Set();
+  const completedCycles = new Set();
+  const queriesInspected = new Set();
+  const baselineByQuery = {};
+  const latestMsByQuery = {};
+  const optimized = new Map();
+  const rejected = new Map();
+  const regressionChecks = [];
+  const recoveryEvents = [];
+  const prEvents = [];
+  let fixerInvocations = 0;
+  let toolingFailureCount = 0;
 
-    const sonar = checks.find((c) => {
-      const name = String(c?.name ?? '');
-      const wf = String(c?.workflow ?? '');
-      return /sonarqube/i.test(name) || /sonar/i.test(name) || /sonarqube/i.test(wf) || /sonar/i.test(wf);
-    });
+  for (const line of lines) {
+    const tsMatch = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(.*)$/.exec(line);
+    if (!tsMatch) continue;
+    const ts = tsMatch[1];
+    const body = tsMatch[2];
 
-    if (!sonar) return undefined;
+    if (!startTs) startTs = ts;
+    endTs = ts;
 
-    return {
-      bucket: sonar.bucket ?? 'n/a',
-      state: sonar.state ?? sonar.conclusion ?? 'n/a',
-      workflow: sonar.workflow ?? '',
-      name: sonar.name ?? '',
-    };
-  } catch {
-    return undefined;
-  }
-}
+    const cycleBegin = /^CYCLE\s+(cycle-\d+)\s+begin/.exec(body);
+    if (cycleBegin) cycleIds.add(cycleBegin[1]);
 
-function pickCycleNum(cycleId) {
-  const m = /^cycle-(\d+)$/.exec(cycleId);
-  return m ? Number(m[1]) : undefined;
-}
+    const cycleEnd = /^CYCLE\s+(cycle-\d+)\s+(?:end|complete)/.exec(body);
+    if (cycleEnd && !body.includes('not completed')) completedCycles.add(cycleEnd[1]);
 
-function slowPrefixFromQuery(queryName) {
-  const parts = String(queryName).split('_');
-  if (parts.length >= 2 && parts[0] === 'slow' && /^\d+$/.test(parts[1])) return `${parts[0]}_${parts[1]}`;
-  if (parts.length >= 2 && parts[0] === 'slow' && parts[1].length === 2) return `${parts[0]}_${parts[1]}`;
-  // More general: take first two segments for `slow_NN_*`
-  if (queryName.startsWith('slow_')) {
-    return parts.slice(0, 2).join('_');
-  }
-  return undefined;
-}
-
-function isSonarPass(sonar) {
-  if (!sonar) return false;
-  return sonar.bucket === 'pass' || /pass/i.test(sonar.state || '');
-}
-
-function main() {
-  const state = readJsonOrEmpty(STATE_PATH);
-  const runId = state.activeRunId;
-  if (!runId) throw new Error(`Could not determine activeRunId from ${STATE_PATH}`);
-
-  const run = state.runs?.[runId];
-  const cycles = run?.cycles ?? {};
-  const cycleIds = Object.keys(cycles);
-  const cyclesSorted = [...cycleIds].sort((a, b) => {
-    const na = pickCycleNum(a) ?? 0;
-    const nb = pickCycleNum(b) ?? 0;
-    return na - nb;
-  });
-
-  // Duration
-  let startedAt;
-  let completedAt;
-  for (const cid of cycleIds) {
-    const c = cycles[cid];
-    if (typeof c?.startedAt === 'number') startedAt = startedAt === undefined ? c.startedAt : Math.min(startedAt, c.startedAt);
-    if (typeof c?.completedAt === 'number') completedAt = completedAt === undefined ? c.completedAt : Math.max(completedAt, c.completedAt);
-  }
-
-  // Queries set
-  const querySet = new Set();
-  for (const cid of cycleIds) {
-    const list = cycles[cid]?.slowQueries;
-    if (Array.isArray(list)) for (const q of list) querySet.add(q);
-  }
-  const queries = [...querySet].sort((a, b) => a.localeCompare(b));
-
-  // Timeline from latest log
-  const logs = readNightLogs();
-  const latestLog = logs.at(-1);
-  const timelineLines = [];
-  if (latestLog) {
-    try {
-      const raw = fs.readFileSync(latestLog, 'utf8');
-      const lines = raw.split(/\r?\n/);
-      for (const line of lines) {
-        if (!line) continue;
-        if (line.includes('RESUMED from')) timelineLines.push(line);
-        if (line.includes('REGRESSION CHECK')) timelineLines.push(line);
-      }
-    } catch {
-      // ignore
+    const queryTiming = /^QUERY\s+([^\s]+)\s+time_ms=(\d+(?:\.\d+)?)\s+row_count=(\d+)/.exec(body);
+    if (queryTiming) {
+      const [, qName, msStr] = queryTiming;
+      const ms = Number(msStr);
+      queriesInspected.add(qName);
+      if (baselineByQuery[qName] === undefined) baselineByQuery[qName] = ms;
+      latestMsByQuery[qName] = ms;
     }
-  }
 
-  // PR list from gh (all states)
-  // If `gh` cannot reach the API (offline), still generate a report from state/proof data.
-  let prList = [];
-  try {
-    const ghPrs = ghJson([
-      'pr',
-      'list',
-      '--state',
-      'all',
-      '--json',
-      'number,title,state,isDraft,headRefName,url',
-      '--limit',
-      '200',
-    ]);
-    prList = Array.isArray(ghPrs) ? ghPrs : [];
-  } catch {
-    prList = [];
-  }
-
-  // Needs you: open draft PRs
-  const needsYou = prList
-    .filter((pr) => {
-      const st = String(pr?.state ?? '');
-      const isDraft = pr?.isDraft === true || pr?.isDraft === 'true';
-      return isDraft && st.toUpperCase() === 'OPEN';
-    })
-    .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-
-  // Cache sonar results per PR
-  const sonarCache = {};
-  const getSonar = (prNumber) => {
-    const key = String(prNumber);
-    if (sonarCache[key] !== undefined) return sonarCache[key];
-    sonarCache[key] = findSonarQubeResultForPr(prNumber);
-    return sonarCache[key];
-  };
-
-  function headBranchMatchesQuery(headRefName, queryName) {
-    if (!headRefName) return false;
-    const head = String(headRefName);
-    if (head.includes(queryName)) return true;
-    const slowPrefix = slowPrefixFromQuery(queryName);
-    if (slowPrefix && head.includes(slowPrefix)) return true;
-    return false;
-  }
-
-  function findMostRecentProverValue(queryName) {
-    // Search latest cycle, then prover#2 then prover#1.
-    for (let i = cyclesSorted.length - 1; i >= 0; i--) {
-      const cid = cyclesSorted[i];
-      for (const attempt of [2, 1]) {
-        const stepKey = `${queryName}::prover#${attempt}`;
-        const steps = cycles[cid]?.steps;
-        const step = steps?.[stepKey];
-        if (step?.completed && step?.value?.proverValue) return { cycleId: cid, attempt, proverValue: step.value.proverValue };
-      }
+    const fixerStart = /^STEP\s+fixer\s+start\b.*\bquery=([^\s]+)/.exec(body);
+    if (fixerStart) {
+      fixerInvocations += 1;
+      activeQuery = fixerStart[1];
     }
-    return undefined;
-  }
 
-  function findMostRecentPassingProver(queryName) {
-    for (let i = cyclesSorted.length - 1; i >= 0; i--) {
-      const cid = cyclesSorted[i];
-      for (const attempt of [2, 1]) {
-        const stepKey = `${queryName}::prover#${attempt}`;
-        const steps = cycles[cid]?.steps;
-        const step = steps?.[stepKey];
-        if (!step?.completed) continue;
-        const pv = step?.value?.proverValue;
-        if (pv?.pass === true) return { cycleId: cid, attempt, proverValue: pv };
-      }
+    const proverStart = /^STEP\s+prover\s+start\b.*\bquery=([^\s]+)/.exec(body);
+    if (proverStart) {
+      activeQuery = proverStart[1];
     }
-    return undefined;
-  }
 
-  function findPrForFixerBranch(fixerBranch) {
-    if (!fixerBranch) return undefined;
-    const fb = String(fixerBranch);
-    // Exact match first.
-    const exact = prList.find((pr) => String(pr?.headRefName ?? '') === fb);
-    if (exact) return exact;
-    // Fallback: substring match.
-    return prList.find((pr) => String(pr?.headRefName ?? '').includes(fb));
-  }
+    const proverDone = /^STEP\s+prover\s+done\s+pass=(true|false)\s+speedup=([^\s]+)/.exec(body);
+    if (proverDone && activeQuery) {
+      const pass = proverDone[1] === 'true';
+      const spdRaw = proverDone[2].replace(/x$/, '');
+      const speedup = Number.isFinite(Number(spdRaw)) ? Number(spdRaw) : null;
+      const baseMs = baselineByQuery[activeQuery] ?? null;
+      const newMs =
+        typeof baseMs === 'number' && typeof speedup === 'number' && speedup > 0
+          ? Math.round(baseMs / speedup)
+          : null;
 
-  const fixed = [];
-  const rejected = [];
-  const failed = [];
-
-  for (const queryName of queries) {
-    const passProof = findMostRecentPassingProver(queryName);
-    const latestProver = passProof ? passProof : findMostRecentProverValue(queryName);
-
-    if (passProof?.proverValue?.pass === true) {
-      const pv = passProof.proverValue;
-      const fixerBranch = pv?.fixerBranch;
-      const pr = findPrForFixerBranch(fixerBranch);
-
-      const sonar = pr ? getSonar(pr.number) : undefined;
-      if (pr && isSonarPass(sonar)) {
-        const speedup =
-          typeof pv?.original?.median_ms === 'number' &&
-          typeof pv?.fixed?.median_ms === 'number' &&
-          pv.fixed.median_ms > 0
-            ? pv.original.median_ms / pv.fixed.median_ms
-            : undefined;
-
-        fixed.push({
-          query: queryName,
-          beforeMs: pv.original.median_ms,
-          afterMs: pv.fixed.median_ms,
+      if (pass) {
+        optimized.set(activeQuery, {
+          query: activeQuery,
+          baselineMs: baseMs,
+          newMs,
           speedup,
-          prUrl: pr.url,
-          prNumber: pr.number,
+          source: 'log',
         });
-        continue;
+        rejected.delete(activeQuery);
+      } else if (!optimized.has(activeQuery)) {
+        rejected.set(activeQuery, {
+          query: activeQuery,
+          reason: speedup !== null ? `speedup ${speedup}x below 2x gate` : 'prover did not pass',
+          speedup,
+        });
+      }
+    }
+
+    if (body.startsWith('TOOLING FAILURE') || body.includes('PAUSE whole loop')) {
+      toolingFailureCount += 1;
+    }
+
+    if (body.startsWith('RESUMED ') || body.startsWith('OMEGA RECOVERY')) {
+      recoveryEvents.push({ ts, detail: body });
+    }
+
+    const regMatch = /^REGRESSION CHECK\s+([^\s]+)\s+speedup=([0-9.]+)x\s+(\S+)/.exec(body);
+    if (regMatch) {
+      regressionChecks.push({
+        ts,
+        query: regMatch[1],
+        speedup: Number(regMatch[2]),
+        status: regMatch[3],
+      });
+    }
+
+    const prReuse = /^PR (?:reuse|opened|created)\b.*\bquery=([^\s]+)\s+prNumber=(\d+)/.exec(body);
+    if (prReuse) {
+      prEvents.push({ ts, query: prReuse[1], prNumber: Number(prReuse[2]) });
+    }
+  }
+
+  return {
+    lineCount: lines.length,
+    startTs,
+    endTs,
+    totalCycles: cycleIds.size || null,
+    completedCycles: completedCycles.size || null,
+    queriesInspected: [...queriesInspected].sort((a, b) => a.localeCompare(b)),
+    baselineByQuery,
+    latestMsByQuery,
+    optimizedByQuery: Object.fromEntries(optimized),
+    rejectedByQuery: Object.fromEntries(rejected),
+    regressionChecks,
+    recoveryEvents,
+    prEvents,
+    fixerInvocations: lines.length > 0 ? fixerInvocations : null,
+    toolingFailureCount: lines.length > 0 ? toolingFailureCount : null,
+  };
+}
+
+function collectProofFiles(artifactsDir = path.resolve('artifacts')) {
+  if (!fs.existsSync(artifactsDir)) return {};
+  const out = {};
+  for (const file of fs.readdirSync(artifactsDir)) {
+    if (!/^proof-.*\.json$/.test(file)) continue;
+    const data = readJsonSafe(path.join(artifactsDir, file));
+    if (data?.query) out[data.query] = data;
+  }
+  return out;
+}
+
+function tryReadGitHubPrsOfflineOrGh() {
+  if (!GH) return [];
+  try {
+    const out = execFileSync(
+      GH,
+      ['pr', 'list', '--state', 'all', '--json', 'number,title,state,isDraft,headRefName,url,updatedAt', '--limit', '100'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    const parsed = safeJsonParse(out);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Pure report builder deriving all 17 hackathon Morning Report sections exclusively from
+ * real persisted files (state.json, night logs, proof JSONs, Tirion JSONL, Omega store, Sonar evidence).
+ * Missing telemetry remains `null` ('unavailable'), never coerced to `0`.
+ */
+export function buildMorningReportModel({
+  runsDir = path.resolve('runs'),
+  artifactsDir = path.resolve('artifacts'),
+  stateData,
+  logText,
+  tirionRecords,
+  proofsByQuery,
+  omegaRuns,
+  sonarEvidence,
+  prs,
+} = {}) {
+  const resolvedState = stateData ?? readJsonSafe(path.join(runsDir, 'state.json')) ?? null;
+  const resolvedLogFiles = discoverLogFiles(runsDir);
+  const resolvedLogText =
+    logText !== undefined
+      ? logText
+      : resolvedLogFiles.length > 0
+        ? fs.readFileSync(resolvedLogFiles[resolvedLogFiles.length - 1], 'utf8')
+        : null;
+  const parsedLog = resolvedLogText ? parseNightLogText(resolvedLogText) : null;
+
+  const auditPath = path.join(runsDir, 'tirion-audit.jsonl');
+  const resolvedAudit =
+    tirionRecords !== undefined
+      ? tirionRecords
+      : fs.existsSync(auditPath)
+        ? readTirionAuditRecords(auditPath)
+        : null;
+
+  const resolvedProofs = proofsByQuery ?? collectProofFiles(artifactsDir);
+  const resolvedSonar =
+    sonarEvidence ?? readJsonSafe(path.join(artifactsDir, 'sonarqube-evidence', 'evidence-report.json')) ?? null;
+  const resolvedPrs = prs ?? [];
+
+  const activeRunId = resolvedState?.activeRunId ?? null;
+  const activeRun = activeRunId ? resolvedState?.runs?.[activeRunId] : null;
+  const stateCycles = activeRun?.cycles ?? {};
+  const stateCycleIds = Object.keys(stateCycles);
+
+  // Compute start/end/cycles safely without turning missing data into 0
+  let startedAt = parsedLog?.startTs ?? null;
+  let endedAt = parsedLog?.endTs ?? null;
+  if (stateCycleIds.length > 0) {
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    for (const cid of stateCycleIds) {
+      const c = stateCycles[cid];
+      if (typeof c?.startedAt === 'number') minMs = Math.min(minMs, c.startedAt);
+      if (typeof c?.completedAt === 'number') maxMs = Math.max(maxMs, c.completedAt);
+    }
+    if (Number.isFinite(minMs)) startedAt = new Date(minMs).toISOString();
+    if (Number.isFinite(maxMs)) endedAt = new Date(maxMs).toISOString();
+  }
+
+  const totalCycles =
+    stateCycleIds.length > 0 ? stateCycleIds.length : parsedLog?.totalCycles ?? null;
+  const completedCycles =
+    stateCycleIds.length > 0
+      ? stateCycleIds.filter((cid) => stateCycles[cid]?.completed === true).length
+      : parsedLog?.completedCycles ?? null;
+
+  // Aggregate per-query inspection, baseline/new timings, and prover pass/reject state
+  const inspectedSet = new Set(parsedLog?.queriesInspected ?? []);
+  const optimizedMap = new Map(Object.entries(parsedLog?.optimizedByQuery ?? {}));
+  const rejectedMap = new Map(Object.entries(parsedLog?.rejectedByQuery ?? {}));
+  const baselineByQuery = { ...(parsedLog?.baselineByQuery ?? {}) };
+
+  // Merge state.json cycle steps (truthful source during active/recent runs)
+  const stateCycleSorted = [...stateCycleIds].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  for (const cid of stateCycleSorted) {
+    const cycle = stateCycles[cid];
+    for (const q of cycle?.slowQueries ?? []) inspectedSet.add(q);
+    for (const [k, stepObj] of Object.entries(cycle?.steps ?? {})) {
+      const pv = stepObj?.value?.proverValue;
+      if (!pv || !pv.query) continue;
+      inspectedSet.add(pv.query);
+      const origMs = pv?.original?.median_ms;
+      const fixedMs = pv?.fixed?.median_ms;
+      const spd =
+        typeof pv?.speedup === 'number'
+          ? pv.speedup
+          : typeof origMs === 'number' && typeof fixedMs === 'number' && fixedMs > 0
+            ? Number((origMs / fixedMs).toFixed(2))
+            : null;
+      if (typeof origMs === 'number' && baselineByQuery[pv.query] === undefined) {
+        baselineByQuery[pv.query] = origMs;
       }
 
-      // Passing Prover but not a passing SonarQube result (or PR missing).
-      const bucketTxt = sonar ? `${sonar.bucket}/${sonar.state}` : 'n/a';
-      failed.push({ query: queryName, error: pr ? `SonarQube ${bucketTxt}` : `No matching PR for fixer branch`, retries: 'n/a' });
-      continue;
-    }
-
-    const pv = latestProver?.proverValue;
-    if (!pv) {
-      rejected.push({ query: queryName, reason: 'missing prover result in state' });
-      continue;
-    }
-
-    if (pv?.error) {
-      failed.push({ query: queryName, error: String(pv.error), retries: 'n/a' });
-      continue;
-    }
-
-    if (pv?.rowsMatch === false) {
-      rejected.push({ query: queryName, reason: 'rows differed' });
-      continue;
-    }
-
-    const speedup =
-      typeof pv?.original?.median_ms === 'number' &&
-      typeof pv?.fixed?.median_ms === 'number' &&
-      pv.fixed.median_ms > 0
-        ? pv.original.median_ms / pv.fixed.median_ms
-        : undefined;
-
-    if (typeof speedup === 'number') {
-      if (speedup < 2) rejected.push({ query: queryName, reason: `under 2x (speedup=${speedup.toFixed(2)}x)` });
-      else rejected.push({ query: queryName, reason: `not accepted (speedup=${speedup.toFixed(2)}x)` });
-    } else {
-      rejected.push({ query: queryName, reason: 'not accepted (missing timing/speedup)' });
+      if (pv.pass === true) {
+        optimizedMap.set(pv.query, {
+          query: pv.query,
+          baselineMs: origMs ?? baselineByQuery[pv.query] ?? null,
+          newMs: fixedMs ?? null,
+          speedup: spd,
+          fixerBranch: pv.fixerBranch ?? null,
+          source: 'state',
+        });
+        rejectedMap.delete(pv.query);
+      } else if (!optimizedMap.has(pv.query)) {
+        rejectedMap.set(pv.query, {
+          query: pv.query,
+          reason: pv.error || (pv.rowsMatch === false ? 'rows differed' : `speedup ${spd ?? 'n/a'}x below 2x gate`),
+          speedup: spd,
+        });
+      }
     }
   }
 
-  // De-dupe by query
-  function dedupe(arr, keyFn) {
-    const seen = new Set();
-    const out = [];
-    for (const x of arr) {
-      const k = keyFn(x);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(x);
+  // Merge proof JSONs when present on disk (fixes Fixed: 0 even offline without GH)
+  for (const [qName, proof] of Object.entries(resolvedProofs)) {
+    inspectedSet.add(qName);
+    const origMs = proof?.original?.median_ms ?? baselineByQuery[qName] ?? null;
+    const fixedMs = proof?.fixed?.median_ms ?? null;
+    const spd =
+      typeof proof?.speedup === 'number'
+        ? proof.speedup
+        : typeof origMs === 'number' && typeof fixedMs === 'number' && fixedMs > 0
+          ? Number((origMs / fixedMs).toFixed(2))
+          : null;
+    if (origMs !== null && baselineByQuery[qName] === undefined) {
+      baselineByQuery[qName] = origMs;
     }
-    return out;
+
+    if (proof.pass === true) {
+      optimizedMap.set(qName, {
+        query: qName,
+        baselineMs: origMs,
+        newMs: fixedMs,
+        speedup: spd,
+        fixerBranch: proof.fixerBranch ?? null,
+        source: 'proof_artifact',
+      });
+      rejectedMap.delete(qName);
+    } else if (!optimizedMap.has(qName)) {
+      rejectedMap.set(qName, {
+        query: qName,
+        reason: proof.error || (proof.rowsMatch === false ? 'rows differed' : 'below 2x gate'),
+        speedup: spd,
+      });
+    }
   }
 
-  const fixedD = dedupe(fixed, (x) => x.query);
-  const rejectedD = dedupe(rejected, (x) => x.query);
-  const failedD = dedupe(failed, (x) => x.query);
+  const optimizedQueries = [...optimizedMap.values()].sort((a, b) => a.query.localeCompare(b.query));
+  const rejectedQueries = [...rejectedMap.values()].sort((a, b) => a.query.localeCompare(b.query));
+  const queriesInspected = [...inspectedSet].sort((a, b) => a.localeCompare(b));
 
-  // SonarQube table: include PRs matched to any query.
-  const matchedPrNumbers = new Set();
-  for (const queryName of queries) {
-    for (const pr of prList) {
-      const head = pr?.headRefName;
-      if (!head) continue;
-      if (headBranchMatchesQuery(head, queryName)) matchedPrNumbers.add(pr.number);
-    }
+  const tirionExecutions =
+    resolvedAudit !== null ? resolvedAudit.length : parsedLog?.fixerInvocations ?? null;
+  const modelFailures =
+    resolvedAudit !== null
+      ? resolvedAudit.filter(
+          (r) =>
+            r.status === 'failed' &&
+            ['model_rate_limit', 'model_provider_error', 'tool_timeout', 'tool_execution_error'].includes(r.errorCategory),
+        ).length
+      : parsedLog?.toolingFailureCount ?? null;
+
+  const omegaRecoveryEvents = [
+    ...(parsedLog?.recoveryEvents ?? []),
+    ...((omegaRuns ?? [])
+      .filter((r) => r?.metadata?.resumedFromRunId || (r?.metadata?.workflowRunLineage?.length ?? 0) > 0)
+      .map((r) => ({
+        ts: r.updatedAt,
+        detail: `Omega run ${r.id} resumed from ${r.metadata?.resumedFromRunId ?? 'checkpoint'} (${r.status})`,
+      }))),
+  ];
+
+  const draftPrLinks = resolvedPrs.map((pr) => ({
+    number: pr.number,
+    title: pr.title,
+    state: pr.state,
+    isDraft: Boolean(pr.isDraft),
+    headRefName: pr.headRefName,
+    url: pr.url,
+  }));
+
+  const risks = [];
+  if (rejectedQueries.length > 0) {
+    risks.push(`${rejectedQueries.length} slow query(ies) did not meet the strict >=2x speedup/equivalence gate (${rejectedQueries.map((r) => r.query).join(', ')}).`);
+  }
+  const degradedChecks = (parsedLog?.regressionChecks ?? []).filter((r) => r.status !== 'ok');
+  if (degradedChecks.length > 0) {
+    risks.push(`${degradedChecks.length} regression check(s) reported degraded speedup.`);
+  }
+  if (!resolvedSonar) {
+    risks.push('SonarQube evidence file not fetched locally yet (`artifacts/sonarqube-evidence/evidence-report.json`).');
+  } else if (resolvedSonar.qualityGate?.status !== 'OK') {
+    risks.push(`SonarQube Quality Gate status is ${resolvedSonar.qualityGate?.status ?? 'UNKNOWN'}.`);
   }
 
-  const matchedPrList = prList.filter((pr) => matchedPrNumbers.has(pr.number));
+  const actions = [];
+  for (const pr of draftPrLinks.filter((p) => String(p.state).toUpperCase() === 'OPEN')) {
+    actions.push(`Review open PR #${pr.number} (${pr.title}) and merge manually if appropriate.`);
+  }
+  for (const rq of rejectedQueries) {
+    actions.push(`Investigate \`${rq.query}\` (${rq.reason}) for composite index or schema adjustments.`);
+  }
 
-  const prSonarRows = matchedPrList
-    .slice(0, 50)
-    .map((pr) => {
-      const sonar = getSonar(pr.number);
-      const sonarTxt = sonar ? `${sonar.bucket}/${sonar.state}` : 'n/a';
-      const stateTxt = String(pr?.state ?? 'n/a');
-      const draftTxt = pr?.isDraft === true ? 'draft' : 'not-draft';
-      return `<tr><td><a href="${htmlEscape(pr.url)}">#${htmlEscape(pr.number)}</a></td><td>${htmlEscape(
-        String(pr.headRefName ?? ''),
-      )}</td><td>${htmlEscape(stateTxt)} ${htmlEscape(draftTxt)}</td><td>${htmlEscape(sonarTxt)}</td></tr>`;
-    })
+  const durationMs =
+    startedAt && endedAt ? new Date(endedAt).getTime() - new Date(startedAt).getTime() : null;
+
+  return {
+    title: 'QUERYNIGHT — NIGHT SHIFT MORNING REPORT',
+    generatedAt: new Date().toISOString(),
+    runId: activeRunId ?? (resolvedLogFiles.length ? path.basename(resolvedLogFiles[resolvedLogFiles.length - 1]) : null),
+    sources: {
+      hasStateFile: Boolean(resolvedState),
+      logFiles: resolvedLogFiles.map((f) => path.basename(f)),
+      hasTirionAudit: resolvedAudit !== null,
+      hasSonarEvidence: Boolean(resolvedSonar),
+    },
+    timestamps: {
+      startedAt,
+      endedAt,
+      durationMs,
+      durationFormatted: formatDurationMs(durationMs),
+    },
+    cycles: {
+      total: totalCycles,
+      completed: completedCycles,
+    },
+    queries: {
+      inspectedCount: queriesInspected.length > 0 ? queriesInspected.length : null,
+      inspected: queriesInspected,
+      optimizedCount: optimizedQueries.length,
+      optimized: optimizedQueries,
+      rejectedCount: rejectedQueries.length,
+      rejected: rejectedQueries,
+      baselineByQuery,
+    },
+    regressionChecks: parsedLog?.regressionChecks ?? [],
+    tirion: {
+      executions: tirionExecutions,
+      modelFailures,
+      auditRecords: resolvedAudit ?? [],
+    },
+    omegaRecoveryEvents,
+    sonarQube: resolvedSonar
+      ? {
+          status: resolvedSonar.qualityGate?.status ?? 'UNKNOWN',
+          commitSha: resolvedSonar.commitSha ?? null,
+          analysisDate: resolvedSonar.analysisDate ?? null,
+          openIssuesTotal: resolvedSonar.openIssuesTotal ?? null,
+        }
+      : null,
+    draftPrLinks,
+    outstandingRisks: risks,
+    recommendedHumanActions: actions,
+  };
+}
+
+export function renderMorningReportMarkdown(m) {
+  const baselineLines = Object.entries(m.queries.baselineByQuery)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([q, ms]) => `- \`${q}\`: ${fmtNumOrNa(ms, ' ms')}`);
+
+  const optLines = m.queries.optimized.map(
+    (o) =>
+      `- \`${o.query}\`: baseline ${fmtNumOrNa(o.baselineMs, ' ms')} -> new ${fmtNumOrNa(o.newMs, ' ms')} (**${o.speedup !== null ? `${o.speedup.toFixed(2)}x` : 'n/a'}** faster)`,
+  );
+
+  const rejLines = m.queries.rejected.map(
+    (r) => `- \`${r.query}\`: rejected (${r.reason})`,
+  );
+
+  const regSummary = m.regressionChecks.length
+    ? `${m.regressionChecks.length} check(s) recorded; latest: ${m.regressionChecks
+        .slice(-3)
+        .map((c) => `\`${c.query}\` ${c.speedup}x (${c.status})`)
+        .join(', ')}`
+    : 'None recorded in inspected log.';
+
+  const sonarTxt = m.sonarQube
+    ? `${m.sonarQube.status} (commit \`${m.sonarQube.commitSha ?? 'n/a'}\`, open issues=${m.sonarQube.openIssuesTotal ?? 'n/a'})`
+    : 'Unavailable (not fetched or offline)';
+
+  const prLines = m.draftPrLinks.length
+    ? m.draftPrLinks.map((p) => `- [#${p.number}](${p.url}) — ${p.title} (${p.state}${p.isDraft ? ', draft' : ''})`)
+    : ['No PRs resolved via GitHub CLI in current environment.'];
+
+  const recLines = m.omegaRecoveryEvents.length
+    ? m.omegaRecoveryEvents.slice(-15).map((e) => `- \`${e.ts}\` — ${e.detail}`)
+    : ['None recorded in inspected run.'];
+
+  return [
+    `# ${m.title}`,
+    '',
+    '## 1. Run Summary',
+    `- **Run source / ID:** \`${m.runId ?? 'unavailable'}\``,
+    `- **Generated at:** ${m.generatedAt}`,
+    `- **Cycles:** ${m.cycles.total ?? 'unavailable'} total / ${m.cycles.completed ?? 'unavailable'} completed`,
+    `- **Queries optimized:** ${m.queries.optimizedCount} | **Rejected:** ${m.queries.rejectedCount}`,
+    '',
+    '## 2. Run Start and End Timestamps',
+    `- **Start:** ${m.timestamps.startedAt ?? 'unavailable'}`,
+    `- **End:** ${m.timestamps.endedAt ?? 'unavailable'}`,
+    `- **Duration:** ${m.timestamps.durationFormatted}`,
+    '',
+    '## 3. Total Cycles',
+    `- **Total cycles observed:** ${m.cycles.total ?? 'unavailable'}`,
+    '',
+    '## 4. Total Queries Inspected',
+    `- **Count:** ${m.queries.inspectedCount ?? 'unavailable'}`,
+    `- **Queries:** ${m.queries.inspected.length ? m.queries.inspected.map((q) => `\`${q}\``).join(', ') : 'unavailable'}`,
+    '',
+    '## 5. Queries Optimized Successfully',
+    ...(optLines.length ? optLines : ['- None recorded in inspected run.']),
+    '',
+    '## 6. Queries Rejected',
+    ...(rejLines.length ? rejLines : ['- None rejected in inspected run.']),
+    '',
+    '## 7. Baseline Execution Times',
+    ...(baselineLines.length ? baselineLines : ['- Unavailable']),
+    '',
+    '## 8. New Execution Times',
+    ...(optLines.length
+      ? m.queries.optimized.map((o) => `- \`${o.query}\`: ${fmtNumOrNa(o.newMs, ' ms')}`)
+      : ['- No verified winning rewrites in inspected run.']),
+    '',
+    '## 9. Actual Speedup Ratios',
+    ...(optLines.length
+      ? m.queries.optimized.map(
+          (o) => `- \`${o.query}\`: ${o.speedup !== null ? `${o.speedup.toFixed(2)}x` : 'unavailable'}`,
+        )
+      : ['- Unavailable']),
+    '',
+    '## 10. Regression Checks',
+    `- ${regSummary}`,
+    '',
+    '## 11. Tirion Executions',
+    `- **Total invocations observed:** ${m.tirion.executions ?? 'unavailable'}`,
+    '',
+    '## 12. Model Failures',
+    `- **Total tooling / model / quota events observed:** ${m.tirion.modelFailures ?? 'unavailable'}`,
+    '',
+    '## 13. Omega Recovery Events',
+    ...recLines,
+    '',
+    '## 14. SonarQube Quality-Gate Result',
+    `- **Status:** ${sonarTxt}`,
+    '',
+    '## 15. Draft PR Links',
+    ...prLines,
+    '',
+    '## 16. Outstanding Risks',
+    ...(m.outstandingRisks.length ? m.outstandingRisks.map((r) => `- ${r}`) : ['- No critical risks flagged.']),
+    '',
+    '## 17. Recommended Human Actions',
+    ...(m.recommendedHumanActions.length
+      ? m.recommendedHumanActions.map((a) => `- ${a}`)
+      : ['- No immediate manual intervention required.']),
+    '',
+  ].join('\n');
+}
+
+export function renderMorningReportHtml(m) {
+  const optRows = m.queries.optimized
+    .map(
+      (o) =>
+        `<tr><td>${htmlEscape(o.query)}</td><td>${htmlEscape(fmtNumOrNa(o.baselineMs, ' ms'))}</td><td>${htmlEscape(
+          fmtNumOrNa(o.newMs, ' ms'),
+        )}</td><td><b>${htmlEscape(o.speedup !== null ? `${o.speedup.toFixed(2)}x` : 'n/a')}</b></td></tr>`,
+    )
     .join('');
 
-  const fixedRows = fixedD
-    .map((x) => {
-      const speedupTxt = typeof x.speedup === 'number' ? `${x.speedup.toFixed(2)}x` : 'n/a';
-      const prLink = x.prUrl ? `<a href="${htmlEscape(x.prUrl)}">PR</a>` : 'PR n/a';
-      return `<tr><td>${htmlEscape(x.query)}</td><td>${htmlEscape(String(x.beforeMs))}</td><td>${htmlEscape(
-        String(x.afterMs),
-      )}</td><td>${htmlEscape(speedupTxt)}</td><td>${prLink}</td></tr>`;
-    })
-    .join('');
-
-  const rejectedItems = rejectedD.map((x) => `<li>${htmlEscape(x.query)} — ${htmlEscape(x.reason)}</li>`).join('');
-  const failedItems = failedD.map((x) => `<li>${htmlEscape(x.query)} — ${htmlEscape(x.error)}${x.retries ? ` (${htmlEscape(x.retries)})` : ''}</li>`).join('');
-  const needsYouItems = needsYou
-    .map((pr) => {
-      const sonar = getSonar(pr.number);
-      const sonarTxt = sonar ? `${sonar.bucket}/${sonar.state}` : 'n/a';
-      return `<li><a href="${htmlEscape(pr.url)}">#${htmlEscape(pr.number)}</a> — Sonar: ${htmlEscape(sonarTxt)}</li>`;
-    })
-    .join('');
-
-  const timelineItems = timelineLines
-    .slice(-80)
-    .map((l) => `<li>${htmlEscape(l)}</li>`)
-    .join('');
-
-  const regressionItems = timelineLines.filter((l) => l.includes('REGRESSION CHECK')).length
-    ? timelineLines.filter((l) => l.includes('REGRESSION CHECK')).map((l) => `<li>${htmlEscape(l)}</li>`).join('')
-    : '<li>No REGRESSION CHECK lines found.</li>';
-
-  const startedStr = startedAt ? new Date(startedAt).toISOString() : 'n/a';
-  const completedStr = completedAt ? new Date(completedAt).toISOString() : 'n/a';
-
-  const cyclesCount = cycleIds.length;
-  const durationMs = (completedAt ?? 0) - (startedAt ?? 0);
-
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Morning Report</title>
+  <title>QueryNight Morning Report</title>
   <style>
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; padding: 14px; margin: 0; background: #fff; color: #111; }
-    h1 { font-size: 18px; margin: 0 0 10px 0; }
-    h2 { font-size: 14px; margin: 16px 0 8px 0; }
-    .meta { font-size: 12px; color: #444; }
-    ul { padding-left: 18px; margin: 0; }
-    li { margin: 6px 0; font-size: 13px; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #ddd; padding: 8px 6px; font-size: 12px; vertical-align: top; }
-    th { background: #f6f6f6; text-align: left; }
-    a { color: #0b57d0; }
-    .section { margin-bottom: 12px; }
-    .small { font-size: 12px; color: #444; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; color: #111827; max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    h2 { font-size: 15px; margin-top: 20px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+    .meta { color: #4b5563; font-size: 13px; margin-bottom: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; background: #f9fafb; }
+    .card .lbl { font-size: 12px; color: #6b7280; }
+    .card .val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+    th { background: #f3f4f6; }
   </style>
 </head>
 <body>
-  <h1>Good morning. Here is what happened overnight:</h1>
-  <div class="meta">
-    Run: <span class="mono">${htmlEscape(runId)}</span>
-    • Cycles: <b>${htmlEscape(String(cyclesCount))}</b>
-    • Duration: <b>${htmlEscape(formatMs(durationMs))}</b>
-    <div class="small">Start: ${htmlEscape(startedStr)} • End: ${htmlEscape(completedStr)}</div>
+  <h1>${htmlEscape(m.title)}</h1>
+  <div class="meta">Run: <code>${htmlEscape(m.runId ?? 'unavailable')}</code> | Start: ${htmlEscape(m.timestamps.startedAt ?? 'n/a')} | End: ${htmlEscape(m.timestamps.endedAt ?? 'n/a')} | Duration: ${htmlEscape(m.timestamps.durationFormatted)}</div>
+  <div class="kpis">
+    <div class="card"><div class="lbl">Cycles</div><div class="val">${htmlEscape(String(m.cycles.total ?? 'n/a'))}</div></div>
+    <div class="card"><div class="lbl">Optimized</div><div class="val">${htmlEscape(String(m.queries.optimizedCount))}</div></div>
+    <div class="card"><div class="lbl">Rejected</div><div class="val">${htmlEscape(String(m.queries.rejectedCount))}</div></div>
+    <div class="card"><div class="lbl">SonarQube Gate</div><div class="val">${htmlEscape(m.sonarQube?.status ?? 'n/a')}</div></div>
   </div>
-
-  <div class="section">
-    <h2>Fixed</h2>
-    ${fixedD.length ? `<table><thead><tr><th>Query</th><th>Before (ms)</th><th>After (ms)</th><th>Speedup</th><th>PR</th></tr></thead><tbody>${fixedRows}</tbody></table>` : '<div class="small">No fixed queries with a passing SonarQube check.</div>'}
-  </div>
-
-  <div class="section">
-    <h2>Rejected</h2>
-    ${rejectedD.length ? `<ul>${rejectedItems}</ul>` : '<div class="small">No rejected queries recorded.</div>'}
-  </div>
-
-  <div class="section">
-    <h2>Failed</h2>
-    ${failedD.length ? `<ul>${failedItems}</ul>` : '<div class="small">No failures recorded.</div>'}
-  </div>
-
-  <div class="section">
-    <h2>Needs you</h2>
-    ${needsYou.length ? `<ul>${needsYouItems}</ul>` : '<div class="small">No open draft PRs detected.</div>'}
-  </div>
-
-  <div class="section">
-    <h2>Timeline (resumes & regression checks)</h2>
-    ${timelineItems ? `<ul>${timelineItems}</ul>` : '<div class="small">No RESUMED or REGRESSION CHECK lines found in the latest log.</div>'}
-  </div>
-
-  <div class="section">
-    <h2>Regression checks</h2>
-    <ul>${regressionItems}</ul>
-  </div>
-
-  <div class="section">
-    <h2>SonarQube result for PRs</h2>
-    ${prSonarRows ? `<table><thead><tr><th>PR</th><th>Head</th><th>State</th><th>Sonar</th></tr></thead><tbody>${prSonarRows}</tbody></table>` : '<div class="small">No PRs found.</div>'}
-  </div>
+  <h2>Queries Optimized Successfully</h2>
+  ${optRows ? `<table><thead><tr><th>Query</th><th>Baseline</th><th>New</th><th>Speedup</th></tr></thead><tbody>${optRows}</tbody></table>` : '<p>None recorded.</p>'}
+  <h2>Queries Rejected</h2>
+  <ul>${m.queries.rejected.map((r) => `<li><code>${htmlEscape(r.query)}</code> — ${htmlEscape(r.reason)}</li>`).join('') || '<li>None</li>'}</ul>
+  <h2>Omega Recovery Events</h2>
+  <ul>${m.omegaRecoveryEvents.map((e) => `<li><code>${htmlEscape(e.ts)}</code> ${htmlEscape(e.detail)}</li>`).join('') || '<li>None</li>'}</ul>
 </body>
 </html>`;
-
-  fs.mkdirSync(ARTIFACTS_DIR, { recursive: true });
-  fs.writeFileSync(REPORT_PATH, html, 'utf8');
-
-  console.log(REPORT_PATH);
-  console.log(`Fixed: ${fixedD.length}`);
-  console.log(`Rejected: ${rejectedD.length}`);
-  console.log(`Failed: ${failedD.length}`);
-  console.log(`Needs you: ${needsYou.length}`);
 }
 
-main();
+export async function generateMorningReport({
+  runsDir = path.resolve('runs'),
+  artifactsDir = path.resolve('artifacts'),
+  offline = false,
+} = {}) {
+  const prs = offline ? [] : tryReadGitHubPrsOfflineOrGh();
+  const model = buildMorningReportModel({ runsDir, artifactsDir, prs });
+
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  const mdPath = path.join(artifactsDir, 'morning-report.md');
+  const jsonPath = path.join(artifactsDir, 'morning-report.json');
+  const htmlPath = path.join(artifactsDir, 'morning-report.html');
+
+  fs.writeFileSync(mdPath, renderMorningReportMarkdown(model), 'utf8');
+  fs.writeFileSync(jsonPath, JSON.stringify(model, null, 2), 'utf8');
+  fs.writeFileSync(htmlPath, renderMorningReportHtml(model), 'utf8');
+
+  return { model, mdPath, jsonPath, htmlPath };
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  const offline = process.argv.includes('--offline');
+  const { model, mdPath, jsonPath, htmlPath } = await generateMorningReport({ offline });
+  console.log(mdPath);
+  console.log(jsonPath);
+  console.log(htmlPath);
+  console.log(`Fixed: ${model.queries.optimizedCount}`);
+  console.log(`Rejected: ${model.queries.rejectedCount}`);
+  console.log(`TirionExecutions: ${model.tirion.executions ?? 'unavailable'}`);
+  console.log(`ModelFailures: ${model.tirion.modelFailures ?? 'unavailable'}`);
+}

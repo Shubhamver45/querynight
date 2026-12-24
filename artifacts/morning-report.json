@@ -1,0 +1,340 @@
+{
+  "title": "QUERYNIGHT — NIGHT SHIFT MORNING REPORT",
+  "generatedAt": "2026-12-24T03:34:51.089Z",
+  "runId": "run-2-night-shift.log",
+  "sources": {
+    "hasStateFile": false,
+    "logFiles": [
+      "run-2-night-shift.log"
+    ],
+    "hasTirionAudit": false,
+    "hasSonarEvidence": true
+  },
+  "timestamps": {
+    "startedAt": "2026-12-22T12:20:31.178Z",
+    "endedAt": "2026-12-23T03:26:56.255Z",
+    "durationMs": 54385077,
+    "durationFormatted": "15h 6m 25s"
+  },
+  "cycles": {
+    "total": 42,
+    "completed": 42
+  },
+  "queries": {
+    "inspectedCount": 6,
+    "inspected": [
+      "fast_01_top_products_by_revenue",
+      "fast_02_payment_totals_by_method_for_completed_orders",
+      "fast_03_customer_order_counts_and_revenue",
+      "slow_01_correlated_customer_latest_completed_order",
+      "slow_02_function_on_order_date_with_expensive_math",
+      "slow_03_leading_wildcard_product_match"
+    ],
+    "optimizedCount": 1,
+    "optimized": [
+      {
+        "query": "slow_03_leading_wildcard_product_match",
+        "baselineMs": 760,
+        "newMs": 349,
+        "speedup": 2.18,
+        "source": "log"
+      }
+    ],
+    "rejectedCount": 2,
+    "rejected": [
+      {
+        "query": "slow_01_correlated_customer_latest_completed_order",
+        "reason": "speedup 1.16x below 2x gate",
+        "speedup": 1.16
+      },
+      {
+        "query": "slow_02_function_on_order_date_with_expensive_math",
+        "reason": "speedup 0.94x below 2x gate",
+        "speedup": 0.94
+      }
+    ],
+    "baselineByQuery": {
+      "fast_01_top_products_by_revenue": 25,
+      "fast_02_payment_totals_by_method_for_completed_orders": 80,
+      "fast_03_customer_order_counts_and_revenue": 86,
+      "slow_01_correlated_customer_latest_completed_order": 317,
+      "slow_02_function_on_order_date_with_expensive_math": 600,
+      "slow_03_leading_wildcard_product_match": 760
+    }
+  },
+  "regressionChecks": [
+    {
+      "ts": "2026-12-22T12:32:44.879Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.3,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T12:53:01.115Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.19,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T13:13:17.110Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.27,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T13:33:33.047Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.04,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T13:57:44.472Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 1.84,
+      "status": "degraded"
+    },
+    {
+      "ts": "2026-12-22T14:21:36.827Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 1.94,
+      "status": "degraded"
+    },
+    {
+      "ts": "2026-12-22T14:50:02.614Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 1.98,
+      "status": "degraded"
+    },
+    {
+      "ts": "2026-12-22T15:13:33.818Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.21,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T15:33:49.964Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.13,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T16:02:15.052Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.23,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T16:22:30.969Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.24,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T16:42:46.821Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.27,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T17:03:03.085Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.28,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T17:23:18.932Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.13,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T17:46:18.404Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.19,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T18:06:33.956Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.18,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T18:26:49.791Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.22,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T18:47:06.970Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.26,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T19:07:23.156Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.23,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T19:30:49.240Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.21,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T19:51:05.586Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.16,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T20:11:21.910Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.17,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T20:31:38.395Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.23,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T20:51:55.309Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.17,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T21:16:33.986Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.2,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T21:36:51.340Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.22,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T21:57:08.469Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.23,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T22:17:26.006Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.17,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T22:37:43.554Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.15,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T23:03:57.934Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.19,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T23:24:15.461Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.18,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-22T23:44:33.098Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.2,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T00:04:51.282Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.17,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T00:25:09.600Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.17,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T00:50:22.913Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.16,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T01:10:41.571Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.19,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T01:31:00.470Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 1.98,
+      "status": "degraded"
+    },
+    {
+      "ts": "2026-12-23T01:52:57.373Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.18,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T02:13:16.320Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.16,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T02:36:17.687Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.15,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T02:56:37.033Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.12,
+      "status": "ok"
+    },
+    {
+      "ts": "2026-12-23T03:16:56.194Z",
+      "query": "slow_03_leading_wildcard_product_match",
+      "speedup": 2.16,
+      "status": "ok"
+    }
+  ],
+  "tirion": {
+    "executions": 26,
+    "modelFailures": 2,
+    "auditRecords": []
+  },
+  "omegaRecoveryEvents": [],
+  "sonarQube": {
+    "status": "OK",
+    "commitSha": "9acd2da7b5d0876a9192bc2c3a12f3cc20011d54",
+    "analysisDate": "2026-12-23T18:06:54+0000",
+    "openIssuesTotal": 0
+  },
+  "draftPrLinks": [],
+  "outstandingRisks": [
+    "2 slow query(ies) did not meet the strict >=2x speedup/equivalence gate (slow_01_correlated_customer_latest_completed_order, slow_02_function_on_order_date_with_expensive_math).",
+    "4 regression check(s) reported degraded speedup."
+  ],
+  "recommendedHumanActions": [
+    "Investigate `slow_01_correlated_customer_latest_completed_order` (speedup 1.16x below 2x gate) for composite index or schema adjustments.",
+    "Investigate `slow_02_function_on_order_date_with_expensive_math` (speedup 0.94x below 2x gate) for composite index or schema adjustments."
+  ]
+}

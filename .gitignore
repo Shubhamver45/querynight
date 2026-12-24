@@ -2,4 +2,12 @@ node_modules/
 .env
 .DS_Store
 
-artifacts/
+# Ignore ephemeral per-run scratch/raw diagnosis artifacts while keeping curated evidence tracked
+artifacts/night-*/
+artifacts/20*/
+artifacts/proof-*.json
+artifacts/table_indexes.json
+artifacts/diagnosis_*.json
+artifacts/diagnoses.json
+artifacts/morning-report.draft.*
+runs/omega-sandbox-test/
